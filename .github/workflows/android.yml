@@ -18,10 +18,27 @@ jobs:
       - name: Play every map orientation
         run: node --test tests/play.test.js
       - name: Install the matching Android SDK
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - name: Build and verify a test APK
         run: bash tools/build_android.sh
       - name: Check the downloadable APK
         run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose downloads/Veldwatch-1.0.0.apk
           python3 tests/check_package.py downloads/Veldwatch-1.0.0.apk
+      - name: Allow the runner to use hardware acceleration
+        run: sudo chown "$(id -un)" /dev/kvm
+      - name: Play the downloadable APK offline on Android 11
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: default
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            adb install downloads/Veldwatch-1.0.0.apk
+            adb shell svc wifi disable
+            adb shell svc data disable
+            python3 tests/android_device.py
