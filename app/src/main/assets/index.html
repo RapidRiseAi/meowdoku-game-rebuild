@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f6f3e9">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Veldwatch</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="boards.js"></script>
+  <script defer src="engine.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="mast">
+    <div class="brand"><span data-icon="badge"></span>Veldwatch</div>
+    <button id="help" class="icon-button" aria-label="Field guide" title="Field guide"><span data-icon="book"></span></button>
+  </header>
+  <main id="setup">
+    <div class="art">
+      <div class="art-caption"><span class="art-rule"></span><h1>Caracal country</h1><p>Find one caracal in every habitat.</p></div>
+    </div>
+    <div id="resume-area" hidden>
+      <button id="resume" class="resume"><span data-icon="paw"></span><span><strong>Resume survey</strong><small id="resume-summary"></small></span><span data-icon="arrow"></span></button>
+    </div>
+    <section class="setup-body">
+      <div class="section-head"><h2>Plan your survey</h2><span class="mini-label" id="preset-label"></span></div>
+      <div id="presets" class="presets" role="group" aria-label="Difficulty presets"></div>
+      <div class="setting size-row">
+        <div><h3>Grid size</h3><p id="size-caption"></p></div>
+        <div class="stepper"><button id="smaller" aria-label="Smaller grid">−</button><output id="size-value"></output><button id="larger" aria-label="Larger grid">+</button></div>
+      </div>
+      <div class="setting logic-setting">
+        <h3>Deduction difficulty</h3>
+        <div id="logic" class="pills" role="group" aria-label="Deduction difficulty"></div>
+        <p id="logic-caption"></p>
+      </div>
+      <button class="assist-head" id="assist-toggle" aria-expanded="false" aria-controls="assist-settings"><span data-icon="sliders"></span><span>Field assists<small id="assist-summary"></small></span><span data-icon="chevron"></span></button>
+      <div class="assist-settings" id="assist-settings" hidden>
+        <div><h3>Allowed mistakes</h3><div id="lives" class="pills" role="group" aria-label="Allowed mistakes"></div></div>
+        <div><h3>Hints per survey</h3><div id="hints" class="pills" role="group" aria-label="Hints per survey"></div></div>
+        <button id="auto" class="toggle-row" role="switch" aria-checked="true"><span><strong>Automatic markings</strong><small>Dot cells ruled out by a sighting.</small></span><span class="switch" aria-hidden="true"></span></button>
+      </div>
+    </section>
+    <div class="launch-bar"><button id="start" class="primary"><span>Start survey</span><span data-icon="arrow"></span></button></div>
+  </main>
+  <main id="game" hidden>
+    <div class="game-top"><button id="back" class="text-button"><span data-icon="back"></span>Setup</button><span id="elapsed" class="elapsed">00:00</span></div>
+    <div class="survey-head"><div><p id="survey-preset" class="eyebrow"></p><h1>Caracal survey</h1></div><span id="survey-dims" class="stamp"></span></div>
+    <div class="metrics"><span><i class="metric-dot"></i><b id="found"></b> sighted</span><span id="remaining"></span></div>
+    <div class="map-plane"><div class="map-layout"><div id="col-axis" class="col-axis"></div><div id="row-axis" class="row-axis"></div><div id="board" role="group" aria-label="Habitat map"></div></div></div>
+    <div class="game-tools" role="group" aria-label="Survey tools">
+      <button id="sight-tool"><span data-icon="cat"></span>Sight</button>
+      <button id="mark-tool"><span data-icon="cross"></span>Rule out</button>
+      <button id="hint-tool"><span data-icon="bulb"></span><span id="hint-label">Hint</span></button>
+    </div>
+    <div class="field-note" role="status" aria-live="polite"><span data-icon="compass"></span><p id="note"></p></div>
+  </main>
+  <div id="veil" class="veil" hidden>
+    <section id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1">
+      <div class="sheet-top"><span class="sheet-mark" data-icon="badge"></span><button id="close-sheet" class="icon-button" aria-label="Close"><span data-icon="cross"></span></button></div>
+      <h2 id="sheet-title"></h2><div id="sheet-body"></div><div id="sheet-actions"></div>
+    </section>
+  </div>
+</body>
+</html>
