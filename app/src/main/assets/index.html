@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Dog Doku</title>
   <link rel="stylesheet" href="style.css">
-  <script defer src="boards.js"></script><script defer src="engine.js"></script><script defer src="coach.js"></script><script defer src="lessons.js"></script><script defer src="practice.js"></script><script defer src="app.js"></script>
+  <script defer src="boards.js"></script><script defer src="engine.js"></script><script defer src="coach.js"></script><script defer src="lessons.js"></script><script defer src="path.js"></script><script defer src="course.js"></script><script defer src="practice.js"></script><script defer src="progress.js"></script><script defer src="stats.js"></script><script defer src="app.js"></script>
 </head>
 <body>
   <div class="shell">
@@ -16,13 +16,14 @@
       <div class="brand" aria-label="Dog Doku"><span class="brand-paw" data-icon="paw"></span><span>Dog <em>Doku</em></span></div>
       <button class="round" id="help" aria-label="How to play" title="How to play"><span data-icon="help"></span></button>
     </header>
-    <nav class="mode-tabs" id="mode-tabs" aria-label="Game mode"><button id="play-tab" aria-pressed="true">Play</button><button id="practice-tab" aria-pressed="false">Practice</button></nav>
+    <nav class="mode-tabs" id="mode-tabs" aria-label="Game mode"><button id="play-tab" aria-pressed="true">Play</button><button id="practice-tab" aria-pressed="false">Practice</button><button id="stats-tab" aria-pressed="false">Stats</button></nav>
     <main id="setup">
       <section class="welcome">
         <div class="welcome-text"><h1>Pick your<br>puzzle.</h1><p>One pup in every colour.</p></div>
         <div class="mascot-scene" aria-hidden="true"><i></i><i></i><i></i><i></i><img src="puppy.webp" alt=""></div>
       </section>
       <button class="resume" id="resume" hidden><span class="resume-paw" data-icon="paw"></span><span><strong>Continue puzzle</strong><small id="resume-summary"></small></span><span data-icon="play"></span></button>
+      <button class="course-entry" id="play-levels"><span class="course-symbol" data-icon="steps"></span><span><strong>Levels</strong><small>Build your skills one puzzle at a time.</small></span><span class="course-arrow" aria-hidden="true">›</span></button>
       <div class="setup-block">
         <div class="section-heading"><h2>Difficulty</h2><span id="custom" hidden>Custom</span></div>
         <div class="presets" id="presets" role="group" aria-label="Difficulty presets"></div>
@@ -33,6 +34,15 @@
         <div class="setting">
           <h3>Deduction difficulty</h3><div class="segments" id="logic" role="group" aria-label="Deduction difficulty"></div><p id="logic-caption" class="caption"></p>
         </div>
+        <div class="setting level-setting"><label for="level-pick">Board</label><select id="level-pick"><option value="shuffle">Shuffle boards</option></select></div>
+        <section class="clock-setup">
+          <div class="clock-heading"><h3><span data-icon="clock"></span>Puzzle clock</h3><div class="segments" id="clock-mode" role="group" aria-label="Puzzle clock"><button data-value="off">Untimed</button><button data-value="on">Countdown</button></div></div>
+          <div id="clock-options" hidden>
+            <div class="pace-options" id="clock-paces" role="group" aria-label="Countdown difficulty"></div>
+            <div id="custom-clock" hidden><label for="custom-minutes">Time limit in minutes</label><input id="custom-minutes" type="number" min="1" max="120" inputmode="numeric" value="5"></div>
+            <p id="clock-caption" class="caption"></p>
+          </div>
+        </section>
         <button class="assist-button" id="assist-toggle" aria-controls="assists" aria-expanded="false"><span class="assist-icon" data-icon="sliders"></span><span><strong>Game assists</strong><small id="assist-summary"></small></span><span data-icon="down"></span></button>
         <div class="assist-list" id="assists" hidden>
           <div><h3>Mistake limit</h3><div class="segments" id="lives" role="group" aria-label="Mistake limit"></div></div>
@@ -45,17 +55,45 @@
     <main id="school" hidden>
       <div class="school-intro"><h1>Practice puzzles</h1><p>Learn one move at a time, or practise on a full board.</p></div>
       <button class="resume" id="school-resume" hidden><span class="resume-paw" data-icon="paw"></span><span><strong>Continue practice</strong><small id="school-resume-label"></small></span><span data-icon="play"></span></button>
+      <button class="course-entry" id="practice-levels"><span class="course-symbol" data-icon="steps"></span><span><strong>Levels</strong><small id="practice-levels-summary">Follow the guided path.</small></span><span class="course-arrow" aria-hidden="true">›</span></button>
       <button class="switch-row coach-switch" id="school-explain" role="switch" aria-checked="false"><span><strong>Explain my moves</strong><small>Show the reason after a tap. You can also ask on demand.</small></span><span class="switch"></span></button>
       <div class="section-heading"><h2>Short lessons</h2><small id="lesson-progress"></small></div>
       <div class="topic-tabs" id="topic-tabs" role="group" aria-label="Lesson topics"></div>
       <div class="lesson-list" id="lesson-list"></div>
       <div class="free-card"><div><h2>Full practice puzzle</h2><p id="free-settings"></p></div><button class="primary" id="free-start">Practise a full board</button><button class="inline-link" id="free-new" hidden>Start a different board</button><button class="inline-link" id="free-config" aria-expanded="false">Change size or difficulty</button><div id="free-options" hidden><label>Grid size <select id="free-size"></select></label><label>Deduction <select id="free-logic"></select></label></div></div>
     </main>
+    <main id="course-screen" hidden>
+      <div class="course-hero"><span class="course-badge" data-icon="steps" aria-hidden="true"></span><div><h1>Levels</h1><p>Learn a deduction, then put it together with the ones you already know.</p></div></div>
+      <div class="course-progress"><span id="course-progress-text"></span><progress id="course-progress"></progress></div>
+      <div class="level-setting course-clock"><label for="course-pace">Clock for new attempts</label><select id="course-pace"><option value="untimed">Untimed</option><option value="relaxed">Relaxed</option><option value="brisk">Brisk</option><option value="sprint">Sprint</option><option value="custom">Custom</option></select></div>
+      <div id="course-custom" hidden><label for="course-minutes">Minutes (1 to 120)</label><input type="number" inputmode="numeric" id="course-minutes" min="1" max="120" value="5"></div>
+      <div id="course-list"></div>
+    </main>
+    <main id="stats-screen" hidden>
+      <div class="stats-intro"><h1>Your stats</h1><p>Games and active playing time on this phone.</p></div>
+      <div class="topic-tabs" id="stat-scopes" role="group" aria-label="Stats mode"></div>
+      <div id="stat-filters" class="stat-filters">
+        <label>Difficulty<select id="stat-difficulty"><option value="all">All difficulties</option><option>Easy</option><option>Medium</option><option>Expert</option><option>Custom</option></select></label>
+        <label>Clock<select id="stat-pace"><option value="all">All clocks</option><option value="untimed">Untimed</option><option value="timed">All countdowns</option><option value="relaxed">Relaxed</option><option value="brisk">Brisk</option><option value="sprint">Sprint</option><option value="custom">Custom timer</option></select></label>
+      </div>
+      <div class="stat-cards">
+        <div><small>Games played</small><strong id="stat-played"></strong></div><div><small id="stat-win-label">Wins</small><strong id="stat-wins"></strong></div>
+        <div id="stat-accuracy-box"><small>Placement accuracy</small><strong id="stat-accuracy"></strong></div><div><small>Active time</small><strong id="stat-time"></strong></div>
+      </div>
+      <p class="stat-empty" id="stat-empty"></p>
+      <div id="stat-breakdown" hidden>
+        <p id="stat-skill"></p><p id="stat-outcomes"></p>
+        <div class="stat-list-title"><h2 id="stat-group-title">By difficulty</h2><small>Active time</small></div><ul class="stat-list" id="stat-groups"></ul>
+        <div class="stat-list-title"><h2 id="stat-level-title">By level</h2><small>Active time</small></div><ul class="stat-list" id="stat-levels"></ul>
+      </div>
+      <p id="stat-method" class="caption"></p>
+    </main>
     <main id="game" hidden>
       <div class="game-heading"><div><h1 id="game-title">Custom puzzle</h1><p id="game-subtitle"></p></div>
-        <div class="timer" aria-label="Elapsed time"><span data-icon="clock"></span><span id="elapsed">00:00</span></div>
+        <div class="timer" id="game-clock" role="timer" aria-live="off" aria-label="Elapsed time"><span data-icon="clock"></span><span><small id="clock-kind">Elapsed</small><b id="elapsed">00:00</b></span></div>
       </div>
       <section class="lesson-task" id="lesson-task" hidden><b id="lesson-task-title"></b><p id="lesson-prompt"></p><div id="lesson-follow" hidden><button id="next-lesson">Next lesson</button><button id="all-lessons">All lessons</button><button id="retry-lesson">Replay</button></div></section>
+      <p class="course-focus" id="course-focus" hidden></p>
       <div class="status-strip">
         <div class="status-chip dogs"><span data-icon="paw"></span><span><b id="found"></b> dogs</span></div>
         <div class="status-chip lives"><span data-icon="heart"></span><span id="remaining"></span></div>

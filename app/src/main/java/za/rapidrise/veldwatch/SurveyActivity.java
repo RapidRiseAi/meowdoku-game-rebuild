@@ -6,9 +6,11 @@ import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -26,6 +28,32 @@ public final class SurveyActivity extends Activity {
     private static final String HOME_URL = "https://" + HOST + "/index.html";
     private static final int PAPER = Color.rgb(255, 248, 242);
     private WebView web;
+    private boolean resumed;
+    private boolean windowFocused;
+    private final ForegroundClock clock = new ForegroundClock();
+
+    // Android can suspend the WebView before a queued JavaScript pause callback runs.
+    // This read-only clock stops at the native lifecycle event itself.
+    public static final class ForegroundClock {
+        private long accumulated;
+        private long started = -1;
+
+        synchronized boolean setRunning(boolean running) {
+            if (running == (started >= 0)) return false;
+            long now = SystemClock.uptimeMillis();
+            if (running) {
+                started = now;
+            } else {
+                accumulated += now - started;
+                started = -1;
+            }
+            return true;
+        }
+
+        @JavascriptInterface public synchronized long now() {
+            return accumulated + (started < 0 ? 0 : SystemClock.uptimeMillis() - started);
+        }
+    }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -55,6 +83,7 @@ public final class SurveyActivity extends Activity {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        web.addJavascriptInterface(clock, "DogDokuClock");
         web.setWebViewClient(new LocalAssets());
         frame.addView(web);
         setContentView(frame);
@@ -98,8 +127,22 @@ public final class SurveyActivity extends Activity {
         }
     }
 
+    private void updateForegroundClock() {
+        boolean running = resumed && windowFocused;
+        if (clock.setRunning(running) && web != null) {
+            web.evaluateJavascript("window.dogDokuLifecycle && window.dogDokuLifecycle(" + running + ")", null);
+        }
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        windowFocused = focused;
+        updateForegroundClock();
+    }
+
     @Override protected void onPause() {
-        web.evaluateJavascript("window.dogDokuLifecycle && window.dogDokuLifecycle(false)", null);
+        resumed = false;
+        updateForegroundClock();
         web.onPause();
         super.onPause();
     }
@@ -107,7 +150,8 @@ public final class SurveyActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         web.onResume();
-        web.evaluateJavascript("window.dogDokuLifecycle && window.dogDokuLifecycle(true)", null);
+        resumed = true;
+        updateForegroundClock();
     }
 
     @Override public void onBackPressed() {

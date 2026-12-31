@@ -74,7 +74,29 @@ def bring_into_view(label, direction):
 
 
 def launch():
-    adb("shell", "am", "start", "-W", "-n", ACTIVITY)
+    adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN", "-c",
+        "android.intent.category.LAUNCHER", "-f", "0x10200000", "-n", ACTIVITY)
+
+
+def countdown_seconds():
+    for name, _ in ui():
+        stamp = re.search(r"\b(\d{2,3}):([0-5]\d)\b", name)
+        if stamp:
+            return int(stamp[1])*60 + int(stamp[2])
+    raise AssertionError("Countdown not visible on the play screen")
+
+
+def verify_pause(leave, come_back):
+    before = countdown_seconds()
+    leave()
+    time.sleep(10)
+    come_back()
+    if any("Continue puzzle" in name for name, _ in ui()):
+        tap("Continue puzzle")
+    after = countdown_seconds()
+    print(f"Countdown around a ten-second interruption: {before} -> {after}", flush=True)
+    # The device needs a moment in the foreground on both sides of the interruption.
+    assert 0 <= before-after <= 5, (before, after)
 
 
 def dog_cell(size):
@@ -115,7 +137,7 @@ if __name__ == "__main__":
     visible("A1 ruled out")
     adb("shell", "am", "force-stop", PACKAGE)
     # Also exercise the save written by the immediately preceding Dog Doku build.
-    previous = Path(sys.argv[1]).with_name("DogDoku-1.1.0.apk")
+    previous = Path(sys.argv[1]).with_name("DogDoku-1.2.0.apk")
     assert b"Success" in adb("install", "-r", str(previous))
     launch()
     tap("Continue puzzle")
@@ -147,6 +169,7 @@ if __name__ == "__main__":
     visible("0/9")
     tap("Back to puzzle setup")
     tap("Practice")
+    bring_into_view("One per row", "down")
     tap("One per row")
     # This lesson always starts with a dog on D1 and accepts any other tile in row 1.
     bring_into_view("Why this tile?", "down")
@@ -160,4 +183,49 @@ if __name__ == "__main__":
     visible("Lesson complete")
     tap("All lessons")
     visible("1 / 13 completed")
-    print("Passed signed upgrades, saved-game migration, marking, double-tap placement, offline relaunch and an optional explanation without changing the board.")
+    bring_into_view("Guided puzzle path", "up")
+    tap("Guided puzzle path")
+    tap("The last pup")
+    bring_into_view("Hint", "down")
+    tap("Hint")
+    visible("One tile left")
+    bring_into_view("A1, colour A, open", "up")
+    double_tap("A1, colour A, open")
+    visible("Level complete!")
+    tap("Next level")
+    visible("Corners count")
+    tap("Back to levels")
+    visible("1 of 11 complete")
+    adb("shell", "input", "keyevent", "BACK")
+    adb("shell", "input", "keyevent", "BACK")
+    tap("Easy")
+    bring_into_view("Countdown", "down")
+    tap("Countdown")
+    tap("Brisk")
+    tap("Play puzzle")
+    tap("Start new puzzle")
+    visible("Time left")
+    before = countdown_seconds()
+    time.sleep(3)
+    assert countdown_seconds() < before, "An open board must consume time"
+    verify_pause(lambda: adb("shell", "input", "keyevent", "HOME"), launch)
+
+    def wake():
+        adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+        adb("shell", "wm", "dismiss-keyguard")
+        time.sleep(.4)
+    verify_pause(lambda: adb("shell", "input", "keyevent", "KEYCODE_SLEEP"), wake)
+    correct = dog_cell(5)
+    wrong = "B2, colour" if correct.startswith("A2,") else "A2, colour"
+    double_tap(wrong)
+    double_tap(correct)
+    visible("1/5")
+    tap("Back to puzzle setup")
+    tap("Stats")
+    visible("Your stats")
+    tap("All clocks")
+    tap("All countdowns")
+    visible("50%")
+    visible("1 played · 0 won · 1 mistake")
+    visible("1 in progress")
+    print("Passed signed upgrade, gestures, practice, active-only countdown across Home and screen lock, and per-level mistake statistics.")

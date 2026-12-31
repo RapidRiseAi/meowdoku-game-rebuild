@@ -2,7 +2,7 @@
 
 An offline Android puzzle game with colourful rounded tiles and an original floppy-eared pup. Your first game can be any size or difficulty.
 
-**[Download Dog Doku for Android](https://github.com/RapidRiseAi/meowdoku-game-rebuild/raw/refs/heads/main/downloads/DogDoku-1.2.0.apk)**
+**[Download Dog Doku for Android](https://github.com/RapidRiseAi/meowdoku-game-rebuild/raw/refs/heads/main/downloads/DogDoku-1.3.0.apk)**
 
 Open the signed APK on a phone running Android 8.0 or later. If Android asks, allow installation from the browser or file manager that opened it. Choose **Update** if an earlier Dog Doku or Veldwatch test build is installed. This version uses the same Android package and signer and imports your active puzzle, settings, marks, elapsed time and remaining allowances. A fresh installation starts at puzzle setup.
 
@@ -30,6 +30,22 @@ For a reason on demand, tap **Why this tile?** and then any tile. Read the expla
 
 **Practise a full board** opens an untimed puzzle with unlimited tries and hints. Choose its size and deduction difficulty separately. Your regular puzzle, full practice board and latest short lesson each save on this device.
 
+## Levels
+
+Open **Practice → Levels** or **Play → Levels** for the same eleven fixed boards. Each stage saves independently. Start with the warm-up, jump ahead, or replay a completed level. The path is untimed by default. The clock selector also offers three paces and a personal time limit for a new attempt.
+
+| Levels | New deduction |
+| --- | --- |
+| 1–2 | Find the last dog, then follow linked placements using diagonal exclusions. |
+| 3–4 | Use a row confined to one colour, then cross out an outside tile blocked by every candidate in a group. |
+| 5–6 | Reserve two spaces for two groups, then three spaces for three groups. |
+| 7–9 | Test a possible dog. Follow one forced reply, a two- or three-reply chain, then a longer chain. |
+| 10–11 | Test every branch of a choice, then work through nested choices. |
+
+**Hint** explains a specific mark or placement that advances the current position. **See the steps** opens the supporting deductions or branches. The player makes the move. Pencil marks are used as evidence only after their exclusions have been independently proved. **Why this tile?** also works on any tile.
+
+Every stage has exactly one solution. Tests solve it with the advertised techniques and check where a solver restricted to the earlier techniques gets stuck. The first warm-up takes one placement. The second takes three and needs the corner rule. The final board needs deeper reasoning in this model than any of the twelve standard 9 × 9 Expert boards.
+
 ## Choose the difficulty
 
 Pick a preset, or change the grid, deduction difficulty, mistake allowance, hints and automatic marks separately.
@@ -41,6 +57,16 @@ Pick a preset, or change the grid, deduction difficulty, mistake allowance, hint
 | Expert | 9 × 9 | Lookahead | 1 | 0 | Off |
 
 Sizes run from 5 × 5 to 10 × 10. **Direct** puzzles yield to single remaining choices. **Layered** puzzles also need deductions across rows, columns or colours. **Lookahead** puzzles resist both techniques and reward following the consequences of a possible placement. The 216 original base boards have one solution each, with 12 boards for every size and difficulty combination. Each pool shuffles before repeating and can rotate or reflect its boards.
+
+## Timed levels and stats
+
+For a custom game, pick a numbered board or shuffle. Each grid size and deduction tier has 12 boards. Choosing a board opens its standard orientation. Shuffle can rotate it. After a win, **Next board** keeps your clock and settings.
+
+Choose **Untimed** or **Countdown**. Relaxed, Brisk and Sprint adjust to the size and logic of the puzzle. Custom accepts 1 to 120 minutes. For example, a 5 × 5 Direct board offers 8, 4 or 2 minutes. At zero the attempt ends and you can retry the same board with the same limit. The clock counts only active play. It pauses on the setup, Stats and help screens, when the app loses focus, when the phone locks, and between sessions.
+
+**Stats** shows games played, wins, placement accuracy, mistakes, mistake-free wins and active time. Filter Play by difficulty or clock. The breakdown lists attempts, wins, mistakes, active time and fastest win by difficulty and by board within its grid size and deduction tier. Rotations share the same board record. **Stats → Levels** breaks down the guided path by chapter and named level, including active time per level and timed attempts. Each newly started game or retry is one attempt. Returning to a saved board continues its existing attempt. Replacing an unfinished game keeps the time and moves already spent on it. Accuracy uses correct dog placements divided by all dog guesses.
+
+Full practice boards and short lessons have their own stats. Learning attempts do not affect Play accuracy. All totals stay on the device. An upgrade includes the saved boards and any elapsed time the previous build recorded. Earlier games that were already replaced have no stored history.
 
 ## Build and adjust
 
@@ -62,6 +88,8 @@ The result is `build/DogDoku.apk`. To update the published testing build in plac
 | Actions, accessible controls and saved-game import | `app/src/main/assets/app.js` |
 | Layout, colour palette and graphics | `app/src/main/assets/style.css`, `app.js` and `puppy*.webp` |
 | Lesson checkpoints and per-tile explanations | `tools/make_lessons.js`, `app/src/main/assets/coach.js` and `practice.js` |
+| Fixed progression boards, difficulty boundaries and live reasoning hints | `app/src/main/assets/course.js`, `path.js` and `tests/course.test.js` |
+| Countdown pacing, active-time totals and stats views | `app/src/main/assets/progress.js`, `stats.js` and `SurveyActivity.java` |
 | Board generation and deduction grades | `tools/generate_boards.py` |
 
 The map verifier uses a separate row-by-row solver. The gameplay tests solve all eight orientations of every base board and check single taps, double taps and undo history. GitHub Actions also installs the previous signed APK on an Android 11 emulator, upgrades it, and exercises the new controls offline.

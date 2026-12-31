@@ -25,14 +25,19 @@
   }
   function create(api){
     const p=api.data,bank=globalThis.DOG_DOKU_BOARDS;
+    const course=globalThis.DogDokuCourse,path=globalThis.DogDokuPath,progress=globalThis.DogDokuProgress;
+    p.levelClock=progress.clockSettings(p.levelClock);
+    p.completedLevels=Array.from(new Set((Array.isArray(p.completedLevels)?p.completedLevels:[]).filter(id=>course.get(id))
+      .concat(Object.values(p.levels).filter(r=>r.status==="won").map(r=>r.courseId))));
     p.explain=p.explain===true;p.letters=p.letters!==false;
     p.done=Array.isArray(p.done)?p.done.filter(id=>getLesson(id)):[];
     p.bags=p.bags && typeof p.bags==="object"?p.bags:{};
     p.config=E.settings(p.config || api.normalConfig());
     let topic=["Basics","Combine clues","Deeper moves"].includes(p.topic)?p.topic:"Basics";
-    let model=null,readProof=null,cacheKey="",inspecting=false,selected=null,related=[],hintTile=null,ignoreTile=null;
+    let model=null,readProof=null,cacheKey="",inspecting=false,selected=null,related=[],hintTile=null,ignoreTile=null,courseHint=null;
     const lesson=()=>api.round() && getLesson(api.round().lessonId);
-    const current=()=>p.last==="lesson"?p.lesson:p.free;
+    const stage=()=>api.round() && course.get(api.round().courseId);
+    const current=()=>p.last==="lesson"?p.lesson:p.last==="levels"?p.levels[p.activeLevel]:p.free;
     function setExplain(value){
       p.explain=value;$("school-explain").setAttribute("aria-checked",String(value));$("auto-explain").setAttribute("aria-checked",String(value));
       if(!value)clearProof();api.save();
@@ -49,7 +54,7 @@
     }
     function resetInspect(){inspecting=false;ignoreTile=null;hintTile=null;clearProof();}
     function prepare(m){
-      model=C.makeModel(m);readProof=null;cacheKey="";resetInspect();setExplain(p.explain);
+      model=C.makeModel(m);readProof=null;cacheKey="";courseHint=null;resetInspect();setExplain(p.explain);
       $("axis-top").textContent="";$("axis-side").textContent="";
       for(let i=0;i<m.size;i++){
         const col=document.createElement("span"),row=document.createElement("span");
@@ -61,8 +66,9 @@
     function proof(t){
       const r=api.round(),l=lesson();
       if(l && l.step.targets.includes(t))return lessonReason(model,l,t);
+      if(courseHint && courseHint.cell===t)return courseHint.reason;
       const k=r.placed.join(",")+"/"+r.misses.join(",");
-      if(!readProof || k!==cacheKey){readProof=C.analyse(model,r.placed,r.misses);cacheKey=k;}
+      if(!readProof || k!==cacheKey){readProof=stage()?path.examine(model,r,stage().rank):C.analyse(model,r.placed,r.misses);cacheKey=k;}
       return readProof(t);
     }
     function display(t,reason){
@@ -91,9 +97,10 @@
     }
     function before(t){return p.explain?proof(t):null;}
     function after(t,result,why){
-      hintTile=null;
+      hintTile=null;courseHint=null;
       const l=lesson(),r=api.round(),wins=l && l.step.targets.includes(t) &&
         ((l.step.action==="mark" && result==="marked") || (l.step.action==="place" && ["dog","won"].includes(result)));
+      if(stage() && result==="won" && !p.completedLevels.includes(r.courseId))p.completedLevels.push(r.courseId);
       if(wins){
         r.lessonComplete=true;if(!p.done.includes(l.id))p.done.push(l.id);
         hintTile=null;api.note("Lesson complete. You can ask why, replay it or pick another.");
@@ -102,7 +109,7 @@
         else if(result==="marked")api.note(l.step.action==="place"?"This lesson asks you to place a dog with a double-tap.":"That mark does not finish this lesson. Try another tile or ask why.");
       }
       if(why)display(t,wins?lessonReason(model,l,t):why);
-      else if(!inspecting)clearProof();
+      else if(!inspecting && !(stage() && selected===t && (result==="marked" || result==="cleared")))clearProof();
       board();api.save();
     }
     function board(){
@@ -116,10 +123,22 @@
         $("next-lesson").textContent=lessons.indexOf(l)===lessons.length-1?"Back to practice":"Next lesson";
         $("hint-count").textContent="∞";$("hint-tool").disabled=!!r.lessonComplete || !l.step.targets.length;
         $("undo-tool").disabled=!!r.lessonComplete || !r.markHistory.length;
-      }else{$("game-title").textContent="Practice puzzle";$("game-subtitle").textContent=r.config.size+" × "+r.config.size+" · "+E.logicNames[r.config.logic];}
+      }else if(stage()){
+        const level=stage();$("game-title").textContent=level.title;
+        $("game-subtitle").textContent=course.label(level)+" · "+level.size+" × "+level.size+" · "+level.skill;
+      }else{$("game-title").textContent="Practice puzzle";$("game-subtitle").textContent=progress.boardName(r.ref.index)+" · "+r.config.size+" × "+r.config.size+" · "+E.logicNames[r.config.logic];}
       paint();
     }
     function hint(){
+      if(stage()){
+        const r=api.round(),level=stage();courseHint=path.hint(model,r,level.rank);
+        if(!courseHint)return true;
+        const key=courseHint.action+"/"+courseHint.cell;
+        if(r.lastLevelHint!==key){r.hintsUsed++;r.lastLevelHint=key;}
+        inspecting=false;api.gestures.reset();display(courseHint.cell,courseHint.reason);
+        api.note((courseHint.action==="place"?"Double-tap ":"Mark ")+C.coord(courseHint.cell,model.n)+" when you’re ready.");
+        $("proof-card").scrollIntoView({block:"nearest"});api.save();return true;
+      }
       const l=lesson();if(!l)return false;
       const available=l.step.targets.find(i=>!api.round().marks.includes(i));
       const t=available===undefined?l.step.targets[0]:available;
@@ -129,16 +148,63 @@
     }
     function startLesson(l,reset=false){
       if(!reset && p.lesson && p.lesson.lessonId===l.id && !p.lesson.lessonComplete){p.last="lesson";api.open();return;}
+      api.archive("lesson",p.lesson);
       const round=E.createRound(l.cfg,l.ref);round.placed=l.placed.slice();round.givenMarks=l.excluded.slice();
       round.lessonId=l.id;round.lessonComplete=false;p.lesson=round;p.last="lesson";api.open();
     }
     function newFree(){
       const c=E.settings({...p.config,lives:0,hints:-1,auto:false});
+      api.archive("free",p.free);
       p.free=E.createRound(c,E.drawMap(bank,c,p.bags));p.last="free";api.open();
     }
     function replaceFree(){if(p.free && p.free.status==="playing")api.confirmFree(newFree);else newFree();}
     function freeSame(){return p.free && p.free.status==="playing" && p.free.config.size===p.config.size && p.free.config.logic===p.config.logic;}
+    function startLevel(level,retry=false){
+      const previous=p.levels[level.id];
+      if(!previous || previous.status!=="playing" || retry){
+        api.archive("levels",previous);
+        const cfg=course.config(level),round=E.createRound(cfg,{index:level.number-1,orientation:0});
+        round.courseId=level.id;round.placed=level.given.slice();
+        round.clock=retry && previous?progress.restoreClock(previous.clock):progress.clockFor(cfg,p.levelClock);
+        p.levels[level.id]=round;
+      }
+      p.activeLevel=level.id;p.last="levels";api.open();
+    }
+    function levelMenu(){
+      const stages=course.stages,done=p.completedLevels.length;
+      $("course-progress-text").textContent=done+" of "+stages.length+" complete";
+      $("course-progress").max=stages.length;$("course-progress").value=done;
+      $("course-pace").value=p.levelClock.enabled?p.levelClock.pace:"untimed";
+      $("course-custom").hidden=$("course-pace").value!=="custom";
+      $("course-minutes").value=String(p.levelClock.minutes);
+      const list=$("course-list");list.textContent="";let chapter="";
+      for(const level of stages){
+        if(chapter!==level.chapter){
+          chapter=level.chapter;const heading=document.createElement("h2");heading.textContent=chapter;list.appendChild(heading);
+        }
+        const button=document.createElement("button"),number=document.createElement("b"),copy=document.createElement("span"),title=document.createElement("strong"),skill=document.createElement("small"),status=document.createElement("small");
+        const r=p.levels[level.id],open=r && r.status==="playing",done=p.completedLevels.includes(level.id);
+        button.className="course-level";button.dataset.stage=level.id;button.classList.toggle("complete",done);
+        number.textContent=String(level.number).padStart(2,"0");title.textContent=level.title;skill.textContent=level.size+" × "+level.size+" · "+level.skill;
+        const clock=open?r.clock:progress.clockFor(course.config(level),p.levelClock);
+        if(clock && clock.limitMs)skill.textContent+=" · "+progress.clockFace(clock.limitMs-(open?r.ms:0),true)+(open?" left":"");
+        status.textContent=open?"Resume":done?"Replay":r?"Retry":"Start";
+        copy.appendChild(title);copy.appendChild(skill);button.appendChild(number);button.appendChild(copy);button.appendChild(status);
+        button.onclick=()=>startLevel(level);list.appendChild(button);
+      }
+    }
+    $("course-pace").onchange=()=>{
+      const pace=$("course-pace").value;p.levelClock.enabled=pace!=="untimed";
+      if(p.levelClock.enabled)p.levelClock.pace=pace;
+      levelMenu();api.save();
+    };
+    $("course-minutes").onchange=()=>{
+      const n=$("course-minutes").valueAsNumber;
+      if(Number.isFinite(n))p.levelClock.minutes=Math.max(1,Math.min(120,Math.round(n)));
+      levelMenu();api.save();
+    };
     function home(){
+      $("practice-levels-summary").textContent=p.completedLevels.length+" / "+course.stages.length+" complete · Guided puzzle path";
       $("lesson-progress").textContent=p.done.length+" / "+lessons.length+" completed";
       $("topic-tabs").textContent="";$("lesson-list").textContent="";
       for(const name of ["Basics","Combine clues","Deeper moves"]){
@@ -152,7 +218,7 @@
         b.appendChild(title);b.appendChild(action);b.onclick=()=>startLesson(l);$("lesson-list").appendChild(b);
       }
       const existing=current();$("school-resume").hidden=!existing || existing.status!=="playing" || existing.lessonComplete;
-      if(!$("school-resume").hidden)$("school-resume-label").textContent=existing.lessonId?getLesson(existing.lessonId).title:existing.config.size+" × "+existing.config.size+" · Full board";
+      if(!$("school-resume").hidden)$("school-resume-label").textContent=existing.courseId?course.label(course.get(existing.courseId))+" · "+course.get(existing.courseId).title:existing.lessonId?getLesson(existing.lessonId).title:existing.config.size+" × "+existing.config.size+" · Full board";
       $("free-settings").textContent=p.config.size+" × "+p.config.size+" · "+E.logicNames[p.config.logic]+" · Unlimited tries";
       $("free-start").textContent=freeSame()?"Continue full board":"Practise a full board";$("free-new").hidden=!freeSame();
       $("free-size").value=String(p.config.size);$("free-logic").value=p.config.logic;
@@ -170,7 +236,7 @@
     $("close-proof").onclick=()=>{inspecting=false;clearProof();};
     $("all-lessons").onclick=api.home;$("retry-lesson").onclick=()=>startLesson(lesson(),true);
     $("next-lesson").onclick=()=>{const next=lessons[lessons.indexOf(lesson())+1];if(next)startLesson(next,true);else api.home();};
-    return {home,prepare,board,before,after,intercept,place,hint,current,newFree,lesson,resetInspect,letters:()=>p.letters,toggleLetters:()=>{p.letters=!p.letters;return p.letters;}};
+    return {home,levelMenu,startLevel,prepare,board,before,after,intercept,place,hint,current,newFree,lesson,resetInspect,letters:()=>p.letters,toggleLetters:()=>{p.letters=!p.letters;return p.letters;}};
   }
   globalThis.DogDokuPractice={create,prompt,lessonReason};
 })();

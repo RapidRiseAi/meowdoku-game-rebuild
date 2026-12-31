@@ -2,6 +2,8 @@
   "use strict";
   const $ = id => document.getElementById(id);
   const E = globalThis.DogDoku;
+  const P = globalThis.DogDokuProgress;
+  const course = globalThis.DogDokuCourse;
   const bank = globalThis.DOG_DOKU_BOARDS;
   const taps = E.taps();
   const storeKey = "dogdoku.game.v2", oldKey = "veldwatch.survey.v1";
@@ -14,6 +16,7 @@
   const svg = body => '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">'+body+'</svg>';
   const lines = body => svg('<g stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+body+'</g>');
   const icons = {
+    steps:lines('<path d="M3 18h5v-5h5V8h7M16 4l4 4-4 4"/>'),
     paw:svg('<g fill="currentColor"><ellipse cx="4.9" cy="9.1" rx="2.25" ry="3.05" transform="rotate(-25 4.9 9.1)"/><ellipse cx="9.8" cy="5.6" rx="2.15" ry="3.1" transform="rotate(-10 9.8 5.6)"/><ellipse cx="15.4" cy="5.9" rx="2.15" ry="3.1" transform="rotate(10 15.4 5.9)"/><ellipse cx="19.4" cy="10" rx="2.1" ry="3" transform="rotate(25 19.4 10)"/><path d="M5.4 17.6c.1-2 4-7.1 6.5-7.1 2.8 0 6.7 5 6.7 7.3 0 4-4.2 2.5-6.6 2.3-2.5.2-6.9 1.5-6.6-2.5z"/></g>'),
     help:lines('<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.7 2.7 0 0 1 5.2.8c0 1.8-2.7 2-2.7 4M12 16.8h.01"/>'),
     back:lines('<path d="M19 12H5m6-6-6 6 6 6"/>'),close:lines('<path d="m6.5 6.5 11 11m0-11-11 11"/>'),
@@ -33,30 +36,45 @@
   try { data = JSON.parse(localStorage.getItem(storeKey) || localStorage.getItem(oldKey) || "{}"); } catch (_) { data = {}; }
   if (!data || typeof data !== "object" || Array.isArray(data)) data = {};
   data.config = E.settings(data.config || E.presets.Easy);
+  data.timeChoice = P.clockSettings(data.timeChoice);
+  data.levelIndex = Number.isInteger(data.levelIndex) && data.levelIndex>=0 && data.levelIndex<bank[data.config.size][data.config.logic].length ? data.levelIndex : null;
+  const importingHistory=!data.history || typeof data.history!=="object" || Array.isArray(data.history);
+  if(importingHistory)data.history={};
   data.letters = data.letters === true;
   if (!data.bags || typeof data.bags !== "object" || Array.isArray(data.bags)) data.bags = {};
   if (!data.practice || typeof data.practice!=="object" || Array.isArray(data.practice)) data.practice={};
-  let map, activeRound=null, mode="play", screen="setup", dialog=null, oldFocus=null, lastTick=null, foreground=true;
+  if(!data.practice.levels || typeof data.practice.levels!=="object" || Array.isArray(data.practice.levels))data.practice.levels={};
+  let map, activeRound=null, mode="play", screen="setup", dialog=null, oldFocus=null, lastTick=null, foreground=true, pageShown=true;
+  let courseOrigin="practice";
   const learning=()=>screen==="game" && mode==="practice";
-  function restore(r) {
+  function restore(r,stage=null) {
     if (!r || !r.config || !r.ref) return false;
     const c=E.settings(r.config), ref=r.ref;
-    if (!Object.keys(c).every(k=>c[k]===r.config[k]) || !Number.isInteger(ref.index) ||
-        !bank[c.size][c.logic][ref.index] || !Number.isInteger(ref.orientation) || ref.orientation<0 || ref.orientation>7) return false;
-    const m=E.mapFrom(bank,c,ref);
+    if (!Object.keys(c).every(k=>c[k]===r.config[k]) || !Number.isInteger(ref.index) || !Number.isInteger(ref.orientation) || ref.orientation<0 || ref.orientation>7) return false;
+    if(stage){
+      const fixed=course.config(stage);
+      if(r.courseId!==stage.id || ref.index!==stage.number-1 || ref.orientation!==0 || !Object.keys(fixed).every(k=>c[k]===fixed[k]))return false;
+    }else if(r.courseId || !bank[c.size][c.logic][ref.index])return false;
+    const m=stage?course.map(stage):E.mapFrom(bank,c,ref);
     const cell=i=>Number.isInteger(i) && i>=0 && i<m.cells.length;
     if (!["placed","marks","misses"].every(k=>Array.isArray(r[k]) && r[k].every(cell) && new Set(r[k]).size===r[k].length)) return false;
     if (!r.placed.every(i=>m.solution.includes(i)) || !r.misses.every(i=>!m.solution.includes(i)) ||
         !r.marks.every(i=>!r.misses.includes(i) && !r.placed.includes(i))) return false;
+    if(stage && !stage.given.every(i=>r.placed.includes(i)))return false;
     if (!Number.isFinite(r.ms) || r.ms<0 || !Number.isInteger(r.hintsUsed) || r.hintsUsed<0) return false;
     if (r.hint && (!m.solution.includes(r.hint.cell) || r.placed.includes(r.hint.cell))) r.hint=null;
     if (r.hint && (typeof r.hint.reason!=="string" || /habitat|sighting|caracal/i.test(r.hint.reason))) r.hint.reason="This tile holds a dog.";
     r.markHistory=Array.isArray(r.markHistory)?r.markHistory.filter(s=>s && cell(s.cell) && typeof s.wasMarked==="boolean" && !r.placed.includes(s.cell) && !r.misses.includes(s.cell)).slice(-200):[];
+    r.clock=P.restoreClock(r.clock);
     r.status=r.placed.length===c.size?"won":c.lives && r.misses.length>=c.lives?"lost":"playing";
+    P.advance(r,0);
     map=m;return true;
   }
   if (!restore(data.round)) data.round=null;
   if (!restore(data.practice.free)) data.practice.free=null;
+  for(const [id,round] of Object.entries(data.practice.levels)){
+    const stage=course.get(id);if(!stage || !restore(round,stage))delete data.practice.levels[id];
+  }
   const savedLesson=data.practice.lesson;
   const checkpoint=savedLesson && globalThis.DOG_DOKU_LESSONS.find(l=>l.id===savedLesson.lessonId);
   if (!checkpoint || !restore(savedLesson) || checkpoint.cfg.size!==savedLesson.config.size ||
@@ -67,21 +85,62 @@
     savedLesson.givenMarks=checkpoint.excluded.slice();
     savedLesson.lessonComplete=savedLesson.lessonComplete===true;
   }
+  if(importingHistory){
+    // Previous practice saves have completion and placements, but no measured time.
+    for(const r of [data.practice.free,data.practice.lesson])if(r)r.partialTime=true;
+  }
   function save(){try{localStorage.setItem(storeKey,JSON.stringify(data));}catch(_){/* Keep this session playable when storage is full. */}}
-  function elapsed(ms){const s=Math.floor(ms/1000);return Math.floor(s/60).toString().padStart(2,"0")+":"+(s%60).toString().padStart(2,"0");}
-  function tick(){
-    if (!activeRound || mode!=="play") return;
-    if (lastTick!==null){const now=performance.now();activeRound.ms+=Math.max(0,now-lastTick);lastTick=now;}
-    const label=elapsed(activeRound.ms);if($("elapsed").textContent!==label)$("elapsed").textContent=label;
+  const nativeClock=window.DogDokuClock;
+  const nowMs=()=>nativeClock ? Number(nativeClock.now()) : performance.now();
+  const visible=()=>foreground && pageShown && !document.hidden;
+  function paintClock(){
+    if(!activeRound || (mode!=="play" && !activeRound.courseId))return;
+    const limit=activeRound.clock && activeRound.clock.limitMs;
+    const remaining=limit?limit-activeRound.ms:0;
+    const label=P.clockFace(limit?remaining:activeRound.ms,!!limit);
+    const kind=limit?"Time left":"Elapsed";
+    if($("elapsed").textContent!==label || $("clock-kind").textContent!==kind){
+      $("elapsed").textContent=label;$("clock-kind").textContent=kind;
+    }
+    $("game-clock").setAttribute("aria-label",kind+" "+label);
+    $("game-clock").classList.toggle("countdown",!!limit);
+    $("game-clock").classList.toggle("near-end",!!limit && remaining<=30000);
+  }
+  function sampleTime(){
+    if(lastTick===null || !activeRound)return;
+    const now=nowMs();
+    P.advance(activeRound,now-lastTick);
+    lastTick=activeRound.status==="playing" && !activeRound.lessonComplete ? now : null;
   }
   function clockState(){
-    tick();lastTick=screen==="game" && mode==="play" && activeRound && activeRound.status==="playing" && !dialog && !document.hidden && foreground?performance.now():null;save();
+    sampleTime();
+    const playing=screen==="game" && activeRound && activeRound.status==="playing" && !activeRound.lessonComplete;
+    if(playing && visible() && !dialog){if(lastTick===null)lastTick=nowMs();}else lastTick=null;
+    paintClock();save();
   }
-  let ticks=0;
-  setInterval(()=>{if(lastTick!==null){tick();if(++ticks%5===0)save();}},1000);
-  window.dogDokuLifecycle=active=>{foreground=active;taps.reset();clockState();};
-  document.addEventListener("visibilitychange",()=>{taps.reset();clockState();});
-  window.addEventListener("pagehide",()=>{taps.reset();tick();save();});
+  function presentTimeout(){
+    if(screen!=="game" || !activeRound || activeRound.status!=="expired" || dialog || !visible())return false;
+    paintClock();showResult();return true;
+  }
+  setInterval(()=>{
+    if(lastTick===null)return;
+    const second=Math.floor(activeRound.ms/1000);
+    sampleTime();paintClock();
+    if(!presentTimeout() && second!==Math.floor(activeRound.ms/1000))save();
+  },250);
+  function lifecycle(){taps.reset();clockState();presentTimeout();}
+  window.dogDokuLifecycle=active=>{foreground=active;lifecycle();};
+  document.addEventListener("visibilitychange",lifecycle);
+  window.addEventListener("pagehide",()=>{pageShown=false;lifecycle();});
+  window.addEventListener("pageshow",()=>{pageShown=true;lifecycle();});
+  if(!nativeClock){
+    window.addEventListener("blur",()=>{foreground=false;lifecycle();});
+    window.addEventListener("focus",()=>{foreground=true;lifecycle();});
+  }
+  function archive(scope,round){
+    if(round && round===activeRound){sampleTime();lastTick=null;}
+    P.archive(data.history,scope,round);
+  }
 
   function option(group,label,value,activate){
     const b=document.createElement("button");b.textContent=label;b.dataset.value=String(value);
@@ -99,6 +158,35 @@
   $("larger").onclick=()=>change("size",Math.min(10,data.config.size+1));
   $("auto").onclick=()=>change("auto",!data.config.auto);
   $("assist-toggle").onclick=()=>{const open=$("assists").hidden;$("assists").hidden=!open;$("assist-toggle").setAttribute("aria-expanded",String(open));};
+  $("level-pick").onchange=()=>{
+    const value=$("level-pick").value;data.levelIndex=value==="shuffle"?null:Number(value);save();
+  };
+  for(const b of $("clock-mode").children)b.onclick=()=>{data.timeChoice.enabled=b.dataset.value==="on";renderSetup();};
+  for(const [pace,label] of Object.entries(P.paces)){
+    const b=option("clock-paces",label,pace,choice=>{data.timeChoice.pace=choice;renderSetup();});
+    b.appendChild(document.createElement("small"));
+  }
+  $("custom-minutes").oninput=()=>{
+    const value=$("custom-minutes").valueAsNumber;
+    if(Number.isInteger(value) && value>=1 && value<=120){data.timeChoice.minutes=value;renderClockOptions(false);save();}
+  };
+  $("custom-minutes").onchange=()=>{
+    const value=$("custom-minutes").valueAsNumber;
+    if(Number.isFinite(value))data.timeChoice.minutes=Math.min(120,Math.max(1,Math.round(value)));
+    renderSetup();
+  };
+  function renderClockOptions(syncInput=true){
+    const choice=data.timeChoice,custom=choice.pace==="custom";
+    select("clock-mode",choice.enabled?"on":"off");select("clock-paces",choice.pace);
+    $("clock-options").hidden=!choice.enabled;$("custom-clock").hidden=!custom;
+    if(syncInput)$("custom-minutes").value=String(choice.minutes);
+    for(const button of $("clock-paces").children){
+      const setting=P.clockFor(data.config,{...choice,enabled:true,pace:button.dataset.value});
+      button.lastElementChild.textContent=button.dataset.value==="custom"?"Set time":setting.limitMs/60000+" min";
+    }
+    const limit=P.clockFor(data.config,choice).limitMs;
+    $("clock-caption").textContent=(limit/60000)+" min of play. The countdown pauses when you leave the board.";
+  }
   function select(id,v){$(id).querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.value===String(v))));}
   function renderSetup(){
     const c=data.config,p=E.presetName(c);
@@ -109,8 +197,18 @@
     const lives=c.lives?c.lives+" mistake"+(c.lives===1?"":"s"):"Unlimited mistakes";
     const hints=c.hints<0?"unlimited hints":c.hints===0?"no hints":c.hints+" hint"+(c.hints===1?"":"s");
     $("assist-summary").textContent=lives+" · "+hints+" · auto "+(c.auto?"on":"off");
+    const poolSize=bank[c.size][c.logic].length;
+    const levelPick=$("level-pick");
+    if(levelPick.options.length!==poolSize+1){
+      levelPick.options.length=1;
+      for(let index=0;index<poolSize;index++)levelPick.add(new Option(P.boardName(index),String(index)));
+    }
+    if(data.levelIndex>=poolSize)data.levelIndex=null;
+    levelPick.value=data.levelIndex===null?"shuffle":String(data.levelIndex);
+    renderClockOptions();
     const r=data.round;$("resume").hidden=!r || r.status!=="playing";
-    if(!$("resume").hidden)$("resume-summary").textContent=r.config.size+" × "+r.config.size+" · "+E.logicNames[r.config.logic]+" · "+r.placed.length+"/"+r.config.size+" dogs";
+    if(!$("resume").hidden)$("resume-summary").textContent=P.boardName(r.ref.index)+" · "+r.config.size+" × "+r.config.size+" · "+E.logicNames[r.config.logic]+" · "+
+      (r.clock && r.clock.limitMs?P.clockFace(r.clock.limitMs-r.ms,true)+" left":r.placed.length+"/"+r.config.size+" dogs");
     save();
   }
   function layoutBoard(){
@@ -134,7 +232,8 @@
   }
   function renderGame(){
     const r=activeRound,c=r.config;
-    $("game-title").textContent=E.presetName(c)+" puzzle";$("game-subtitle").textContent=c.size+" × "+c.size+"  ·  "+E.logicNames[c.logic];
+    $("game-title").textContent=E.presetName(c)+" puzzle";$("game-subtitle").textContent=P.boardName(r.ref.index)+" · "+c.size+" × "+c.size+" · "+E.logicNames[c.logic]+
+      (r.clock && r.clock.limitMs?" · "+P.paces[r.clock.pace]:"");
     $("found").textContent=r.placed.length+"/"+c.size;
     const lives=c.lives-r.misses.length;
     $("remaining").textContent=c.lives?Math.max(0,lives)+" "+(lives===1?"try":"tries")+" left":"Unlimited tries";
@@ -160,7 +259,7 @@
       cell.setAttribute("aria-label",position(i)+", colour "+letter(map.cells[i])+", "+description+(highlight?", hint":""));
     });
     if(learning())trainer.board();
-    tick();
+    paintClock();
   }
   function note(s){$("note").textContent=s;}
   function hintText(h){return position(h.cell)+". "+h.reason+" Double-tap the highlighted tile.";}
@@ -172,12 +271,25 @@
     else if(result==="cleared")note("Mark cleared at "+position(cell)+".");
     renderGame();
     if(learning())trainer.after(cell,result,reason);
+    if(activeRound.lessonComplete)lastTick=null;
     save();
     if((result==="won" || result==="lost") && !activeRound.lessonId){taps.reset();clockState();showResult();}
   }
+  let releaseBoardHeight=null;
+  function releaseTapLayout(){
+    clearTimeout(releaseBoardHeight);$("game").style.minHeight="";
+  }
   function tapCell(cell,keyboardDog=false){
-    if(dialog || screen!=="game" || (learning() && trainer.intercept(cell)))return;
+    if(dialog || screen!=="game" || !visible())return;
+    sampleTime();if(presentTimeout() || (learning() && trainer.intercept(cell)))return;
     const reason=learning()?trainer.before(cell):null;
+    // Closing an explanation below a scrolled board can move the tile away from
+    // the second physical tap. Keep the page height through the gesture window.
+    if(!keyboardDog){
+      const game=$("game");clearTimeout(releaseBoardHeight);
+      game.style.minHeight=Math.ceil(game.getBoundingClientRect().height)+"px";
+      releaseBoardHeight=setTimeout(releaseTapLayout,390);
+    }
     const place=learning()?trainer.place:E.placeDog;
     const result=keyboardDog?place(map,activeRound,cell):taps.tap(map,activeRound,cell,performance.now(),place);
     act(cell,result,reason);
@@ -221,33 +333,49 @@
     }
   });
   function showGame(which="play"){
-    tick();lastTick=null;mode=which;activeRound=which==="practice"?trainer.current():data.round;
+    releaseTapLayout();
+    sampleTime();lastTick=null;mode=which;activeRound=which==="practice"?trainer.current():data.round;
     if(!activeRound){showHome(which);return;}
-    map=E.mapFrom(bank,activeRound.config,activeRound.ref);screen="game";
+    const stage=course.get(activeRound.courseId);
+    map=stage?course.map(stage):E.mapFrom(bank,activeRound.config,activeRound.ref);screen="game";
     document.body.classList.add("in-game");document.body.classList.toggle("in-practice",learning());
     document.body.classList.toggle("in-lesson",!!activeRound.lessonId);
-    $("back").hidden=false;$("back").setAttribute("aria-label",learning()?"Back to practice":"Back to puzzle setup");
-    $("mode-tabs").hidden=true;$("school").hidden=true;$("setup").hidden=true;$("game").hidden=false;
+    document.body.classList.toggle("in-course",!!stage);
+    $("back").hidden=false;$("back").setAttribute("aria-label",stage?"Back to levels":learning()?"Back to practice":"Back to puzzle setup");
+    $("mode-tabs").hidden=true;$("school").hidden=true;$("course-screen").hidden=true;$("stats-screen").hidden=true;$("setup").hidden=true;$("game").hidden=false;
+    $("course-focus").hidden=!stage;if(stage)$("course-focus").textContent=stage.focus;
     $("coach-tools").hidden=!learning();$("lesson-task").hidden=!activeRound.lessonId;
     taps.reset();pointer=null;lastPointer=null;
     buildBoard();if(learning())trainer.prepare(map);renderGame();
-    note(activeRound.hint?hintText(activeRound.hint):"");window.scrollTo(0,0);clockState();
+    note(activeRound.hint?hintText(activeRound.hint):"");window.scrollTo(0,0);clockState();presentTimeout();
   }
   function showHome(which="play"){
-    tick();lastTick=null;activeRound=null;mode=which;screen=which==="practice"?"school":"setup";
-    taps.reset();pointer=null;lastPointer=null;document.body.classList.remove("in-game","in-practice","in-lesson");
-    $("back").hidden=true;$("game").hidden=true;$("mode-tabs").hidden=false;
-    $("setup").hidden=screen!=="setup";$("school").hidden=screen!=="school";
+    releaseTapLayout();
+    if(which==="practice")courseOrigin="practice";
+    sampleTime();lastTick=null;activeRound=null;mode=which;screen=which==="practice"?"school":which==="play"?"setup":which;
+    taps.reset();pointer=null;lastPointer=null;document.body.classList.remove("in-game","in-practice","in-lesson","in-course");
+    $("back").hidden=screen!=="levels";$("game").hidden=true;$("mode-tabs").hidden=screen==="levels";
+    $("course-screen").hidden=screen!=="levels";if(screen==="levels")$("back").setAttribute("aria-label",courseOrigin==="play"?"Back to puzzle setup":"Back to practice");
+    $("setup").hidden=screen!=="setup";$("school").hidden=screen!=="school";$("stats-screen").hidden=screen!=="stats";
     $("play-tab").setAttribute("aria-pressed",String(screen==="setup"));$("practice-tab").setAttribute("aria-pressed",String(screen==="school"));
-    if(screen==="school")trainer.home();else renderSetup();
+    $("stats-tab").setAttribute("aria-pressed",String(screen==="stats"));
+    if(screen==="levels")trainer.levelMenu();else if(screen==="school")trainer.home();else if(screen==="stats")statsView.render();else renderSetup();
     window.scrollTo(0,0);clockState();
   }
   const showSetup=()=>showHome("play"),showSchool=()=>showHome("practice");
+  const showLevels=()=>showHome("levels");
+  function backFromBoard(){if(activeRound && activeRound.courseId)showLevels();else showHome(mode);}
   function start(retry=false){
-    const c=retry?data.round.config:E.settings(data.config),ref=retry?data.round.ref:E.drawMap(bank,c,data.bags);
-    data.round=E.createRound(c,ref);map=E.mapFrom(bank,c,ref);showGame();
+    const previous=data.round,c=retry?previous.config:E.settings(data.config);
+    const ref=retry?previous.ref:data.levelIndex===null?E.drawMap(bank,c,data.bags):{index:data.levelIndex,orientation:0};
+    const clock=retry?P.restoreClock(previous.clock):P.clockFor(c,data.timeChoice);
+    archive("play",previous);
+    data.round=E.createRound(c,ref);data.round.clock=clock;
+    data.round.pickedLevel=retry?previous.pickedLevel===true:data.levelIndex!==null;
+    showGame();
   }
   function popup(kind,title,html,actions){
+    if(kind!=="result" && screen==="game"){sampleTime();if(presentTimeout())return;}
     taps.reset();oldFocus=document.activeElement;dialog=kind;clockState();
     $("sheet-title").textContent=title;$("sheet-body").innerHTML=html;$("sheet-actions").textContent="";
     actions.forEach(([name,fn],i)=>{
@@ -258,28 +386,50 @@
   }
   function close(fallback=true){
     const was=dialog;dialog=null;$("veil").hidden=true;document.querySelector(".shell").removeAttribute("aria-hidden");clockState();
-    if(was==="result" && fallback)showHome(mode);else if(oldFocus && !oldFocus.closest("[hidden]"))oldFocus.focus();
+    if(was==="result" && fallback)backFromBoard();else if(oldFocus && !oldFocus.closest("[hidden]"))oldFocus.focus();
   }
   function showResult(){
     const r=activeRound,won=r.status==="won";
+    if(r.courseId){
+      const stage=course.get(r.courseId),next=course.stages[stage.number];
+      const finishedPath=data.practice.completedLevels.length===course.stages.length;
+      const title=won?(finishedPath?"Path complete!":"Level complete!"):"Time’s up!";
+      const text=won?"You solved "+stage.title+".":course.label(stage)+" ended with "+r.placed.length+" of "+map.size+" dogs found.";
+      const summary=P.duration(r.ms)+" active · "+r.misses.length+" mistake"+(r.misses.length===1?"":"s")+" · "+r.hintsUsed+" hint"+(r.hintsUsed===1?"":"s");
+      const actions=won && next && !finishedPath?[["Next level",()=>trainer.startLevel(next)],["All levels",showLevels]]:
+        won?[["All levels",showLevels],["Replay level",()=>trainer.startLevel(stage,true)]]:[["Retry level",()=>trainer.startLevel(stage,true)],["All levels",showLevels]];
+      popup("result",title,"<p>"+text+"</p><p>"+summary+"</p>",actions);return;
+    }
     if(learning()){
       popup("result","All pups found!","<p>You found all "+map.size+" dogs on this practice board.</p>",[["Another practice puzzle",trainer.newFree],["Back to practice",showSchool]]);return;
     }
-    const text=won?"You found all "+map.size+" dogs in "+elapsed(r.ms)+".":"You used all your tries. Have another go or change the settings.";
+    const timedOut=r.status==="expired";
+    const text=won?"You found all "+map.size+" dogs in "+P.clockFace(r.ms)+".":timedOut?
+      "The countdown ended with "+r.placed.length+" of "+map.size+" dogs found.":"You used all your tries. Have another go or change the settings.";
     const stats=r.misses.length+" mistake"+(r.misses.length===1?"":"s")+" · "+r.hintsUsed+" hint"+(r.hintsUsed===1?"":"s");
-    popup("result",won?"All pups found!":"Out of tries","<p>"+text+"</p><p>"+stats+"</p>",
-      won?[["New puzzle",()=>{data.config=E.settings(r.config);start();}],["Change difficulty",showSetup]]:
+    const nextPuzzle=()=>{
+      data.config=E.settings(r.config);
+      data.levelIndex=r.pickedLevel?(r.ref.index+1)%bank[r.config.size][r.config.logic].length:null;
+      data.timeChoice.enabled=!!r.clock.limitMs;
+      if(r.clock.limitMs)data.timeChoice.pace=r.clock.pace;
+      if(r.clock.pace==="custom")data.timeChoice.minutes=r.clock.limitMs/60000;
+      start();
+    };
+    popup("result",won?"All pups found!":timedOut?"Time’s up!":"Out of tries","<p>"+text+"</p><p>"+stats+"</p>",
+      won?[[r.pickedLevel?"Next board":"New puzzle",nextPuzzle],["Change difficulty",showSetup]]:
           [["Retry puzzle",()=>start(true)],["Change difficulty",showSetup]]);
   }
   $("start").onclick=()=>{if(data.round && data.round.status==="playing")popup("replace","Start a fresh puzzle?","<p>Starting a new puzzle replaces the one you can currently continue.</p>",[["Start new puzzle",()=>start()],["Keep current puzzle",()=>{}]]);else start();};
-  $("resume").onclick=()=>showGame("play");$("back").onclick=()=>showHome(mode);
-  $("play-tab").onclick=showSetup;$("practice-tab").onclick=showSchool;
-  $("hint-tool").onclick=()=>{taps.reset();if(learning() && trainer.hint())return;const h=E.hint(map,activeRound);if(h){note(hintText(h));renderGame();save();}};
-  $("undo-tool").onclick=()=>{taps.reset();if(E.undoMark(activeRound)){if(learning())trainer.resetInspect();note("Last mark undone.");renderGame();save();}};
+  $("resume").onclick=()=>showGame("play");$("back").onclick=()=>{if(screen==="levels")showHome(courseOrigin);else backFromBoard();};
+  $("play-levels").onclick=()=>{courseOrigin="play";showLevels();};
+  $("practice-levels").onclick=()=>{courseOrigin="practice";showLevels();};
+  $("play-tab").onclick=showSetup;$("practice-tab").onclick=showSchool;$("stats-tab").onclick=()=>showHome("stats");
+  $("hint-tool").onclick=()=>{taps.reset();sampleTime();if(presentTimeout() || (learning() && trainer.hint()))return;const h=E.hint(map,activeRound);if(h){note(hintText(h));renderGame();save();}};
+  $("undo-tool").onclick=()=>{taps.reset();sampleTime();if(presentTimeout())return;if(E.undoMark(activeRound)){if(learning())trainer.resetInspect();note("Last mark undone.");renderGame();save();}};
   $("labels-tool").onclick=()=>{taps.reset();const on=learning()?trainer.toggleLetters():(data.letters=!data.letters);renderGame();save();note(on?"Colour letters on.":"Colour letters off.");};
-  $("help").onclick=()=>popup("help","How to play",'<ul><li>Find one dog in each colour.</li><li>Each row and each column holds one dog.</li><li>Dogs cannot touch, even at a corner.</li></ul><h3>Tap to play</h3><p>Tap a tile once to add or clear a mark. Double-tap the same tile to place a dog, even on a mark. On a keyboard, press D on a focused tile to place a dog.</p><p><strong>Hint</strong> highlights a correct tile. <strong>Undo mark</strong> reverses a pencil mark. <strong>Letters</strong> labels each colour group.</p>',[["Got it",()=>{}]]);
+  $("help").onclick=()=>popup("help","How to play",'<ul><li>Find one dog in each colour.</li><li>Each row and each column holds one dog.</li><li>Dogs cannot touch, even at a corner.</li></ul><h3>Tap to play</h3><p>Tap a tile once to add or clear a mark. Double-tap the same tile to place a dog, even on a mark. On a keyboard, press D on a focused tile to place a dog.</p><p>On a Levels board, <strong>Hint</strong> explains a move you can make. In regular play it highlights a dog. <strong>Undo mark</strong> reverses a pencil mark. <strong>Letters</strong> labels each colour group.</p>',[["Got it",()=>{}]]);
   $("close-sheet").onclick=()=>close();$("veil").onclick=e=>{if(dialog!=="result" && e.target===$("veil"))close();};
-  window.dogDokuBack=()=>{if(dialog){close();return true;}if(screen==="game"){showHome(mode);return true;}if(screen==="school"){showSetup();return true;}return false;};
+  window.dogDokuBack=()=>{if(dialog){close();return true;}if(screen==="game"){backFromBoard();return true;}if(screen==="levels"){showHome(courseOrigin);return true;}if(screen==="school" || screen==="stats"){showSetup();return true;}return false;};
   document.addEventListener("keydown",e=>{
     if(e.key==="Escape" && window.dogDokuBack())e.preventDefault();
     if(e.key==="Tab" && dialog){
@@ -290,8 +440,9 @@
   });
   const trainer=globalThis.DogDokuPractice.create({
     data:data.practice,normalConfig:()=>data.config,round:()=>activeRound,open:()=>showGame("practice"),
-    home:showSchool,gestures:taps,save,note,
+    home:showSchool,gestures:taps,save,note,archive,
     confirmFree:startNew=>popup("replace","Replace your practice board?","<p>A new full board will take the place of your saved practice puzzle.</p>",[["Start new board",startNew],["Keep current board",()=>{}]])
   });
+  const statsView=globalThis.DogDokuStats.create(data);
   renderSetup();
 })();
