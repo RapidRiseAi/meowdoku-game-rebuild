@@ -1,9 +1,11 @@
 """Exercise installation over the previous signed app with a real offline Android emulator."""
+import base64
+import json
 import re
 import subprocess
 import sys
 import time
-import xml.etree.ElementTree as ET
+from pathlib import Path
 
 ACTIVITY = "za.rapidrise.veldwatch/.SurveyActivity"
 PACKAGE = ACTIVITY.split("/")[0]
@@ -13,41 +15,49 @@ def adb(*args, check=True):
     return subprocess.run(["adb", *args], check=check, capture_output=True, timeout=55).stdout
 
 
+TEST_RUNNER = "za.rapidrise.dogdoku.uitest/.WindowTest"
+
+
+def instrument(*options):
+    output = adb("shell", "am", "instrument", "-w", *options, TEST_RUNNER).decode()
+    if "INSTRUMENTATION_CODE: -1" not in output:
+        raise RuntimeError("Android test instrumentation failed: " + output[-800:])
+    return output
+
+
 def ui():
-    adb("shell", "uiautomator", "dump", "/sdcard/puzzle-ui.xml", check=False)
-    tree = ET.fromstring(adb("exec-out", "cat", "/sdcard/puzzle-ui.xml"))
-    for node in tree.iter("node"):
-        name = (node.get("text", "") + " " + node.get("content-desc", "")).strip()
-        bounds = list(map(int, re.findall(r"\d+", node.get("bounds", ""))))
-        if name and len(bounds) == 4:
-            left, top, right, bottom = bounds
-            if right > left and bottom > top:
-                yield name, ((left + right) // 2, (top + bottom) // 2)
+    output = instrument()
+    match = re.search(r"^INSTRUMENTATION_RESULT: tree=([A-Za-z0-9+/=]+)", output, re.M)
+    if not match:
+        raise RuntimeError("Android returned no accessibility tree")
+    rows = json.loads(base64.b64decode(match.group(1)))
+    return [(name, (x, y)) for name, x, y in rows]
 
 
 def visible(label):
     seen = []
-    for _ in range(5):
+    for _ in range(10):
         try:
             seen = list(ui())
             for name, centre in seen:
                 if label.casefold() in name.casefold():
                     return centre
-        except (ET.ParseError, subprocess.SubprocessError):
+        except (ValueError, subprocess.SubprocessError):
             pass
         time.sleep(.8)
-    raise AssertionError(f"Missing {label!r}. Visible labels: {[v[0] for v in seen][:45]}")
+    Path("build/android-ui/failure.png").write_bytes(adb("exec-out", "screencap", "-p"))
+    raise AssertionError(f"Missing {label!r}. Current controls and centres: {seen[:45]}")
 
 
 def tap(label):
     x, y = visible(label)
+    print(f"Tap {label!r} at {x}, {y}", flush=True)
     adb("shell", "input", "tap", str(x), str(y))
 
 
 def double_tap(label):
     x, y = visible(label)
-    # Start both Android shell input clients close together, independent of adb latency.
-    adb("shell", f"input tap {x} {y} & first=$!; sleep 0.10; input tap {x} {y}; wait $first")
+    instrument("-e", "action", "double", "-e", "x", str(x), "-e", "y", str(y))
 
 
 def launch():

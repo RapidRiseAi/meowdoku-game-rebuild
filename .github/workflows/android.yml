@@ -27,6 +27,8 @@ jobs:
         run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose downloads/DogDoku-1.1.0.apk
           python3 tests/check_package.py downloads/DogDoku-1.1.0.apk
+      - name: Build the isolated emulator test helper
+        run: bash tests/android_ui/build.sh
       - name: Allow the runner to use hardware acceleration
         run: sudo chown "$(id -un)" /dev/kvm
       - name: Upgrade and play Dog Doku offline on Android 11
@@ -38,7 +40,16 @@ jobs:
           profile: pixel_2
           disable-animations: true
           script: |
+            adb install build/android-ui/window-test.apk
             adb install downloads/Veldwatch-1.0.0.apk
             adb shell svc wifi disable
             adb shell svc data disable
             python3 tests/android_device.py downloads/DogDoku-1.1.0.apk
+      - name: Keep a failed emulator screen for diagnosis
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-screen
+          path: build/android-ui/failure.png
+          if-no-files-found: ignore
+          retention-days: 1
