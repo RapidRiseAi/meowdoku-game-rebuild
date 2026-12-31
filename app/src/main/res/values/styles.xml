@@ -1,10 +1,11 @@
 <resources>
-    <style name="SurveyTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <color name="dog_doku_lilac">#EFE5FF</color>
+    <style name="PuzzleTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:windowBackground">#F6F3E9</item>
-        <item name="android:colorAccent">#355A45</item>
-        <item name="android:statusBarColor">#F6F3E9</item>
-        <item name="android:navigationBarColor">#F6F3E9</item>
+        <item name="android:windowBackground">#FFF8F2</item>
+        <item name="android:colorAccent">#6B48CF</item>
+        <item name="android:statusBarColor">#FFF8F2</item>
+        <item name="android:navigationBarColor">#FFF8F2</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
     </style>

@@ -25,11 +25,11 @@ jobs:
         run: bash tools/build_android.sh
       - name: Check the downloadable APK
         run: |
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose downloads/Veldwatch-1.0.0.apk
-          python3 tests/check_package.py downloads/Veldwatch-1.0.0.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose downloads/DogDoku-1.1.0.apk
+          python3 tests/check_package.py downloads/DogDoku-1.1.0.apk
       - name: Allow the runner to use hardware acceleration
         run: sudo chown "$(id -un)" /dev/kvm
-      - name: Play the downloadable APK offline on Android 11
+      - name: Upgrade and play Dog Doku offline on Android 11
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
@@ -41,4 +41,4 @@ jobs:
             adb install downloads/Veldwatch-1.0.0.apk
             adb shell svc wifi disable
             adb shell svc data disable
-            python3 tests/android_device.py
+            python3 tests/android_device.py downloads/DogDoku-1.1.0.apk

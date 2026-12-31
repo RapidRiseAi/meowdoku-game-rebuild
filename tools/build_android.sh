@@ -29,22 +29,23 @@ mapfile -t classes < <(find "$work/classes" -name '*.class' | sort)
 "$bt/d8" --min-api 26 --lib "$platform" --output "$work/dex" "${classes[@]}"
 (cd "$work/dex" && zip -q -0 "$work/unsigned.apk" classes.dex)
 "$bt/zipalign" -f 4 "$work/unsigned.apk" "$work/aligned.apk"
-keystore="${VELDWATCH_KEYSTORE:-$HOME/.android/veldwatch-test.p12}"
-export VELDWATCH_KEY_PASSWORD="${VELDWATCH_KEY_PASSWORD:-android}"
+specified_key="${DOG_DOKU_KEYSTORE:-${VELDWATCH_KEYSTORE:-}}"
+keystore="${specified_key:-$HOME/.android/veldwatch-test.p12}"
+export DOG_DOKU_KEY_PASSWORD="${DOG_DOKU_KEY_PASSWORD:-${VELDWATCH_KEY_PASSWORD:-android}}"
 if [[ ! -f "$keystore" ]]; then
-  if [[ -n "${VELDWATCH_KEYSTORE:-}" ]]; then
+  if [[ -n "$specified_key" ]]; then
     echo "The specified signing file does not exist." >&2
     exit 1
   fi
   mkdir -p "$(dirname "$keystore")"
   (umask 077
    keytool -genkeypair -storetype PKCS12 -keystore "$keystore" -alias veldwatch \
-     -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Veldwatch Personal Test" \
-     -storepass:env VELDWATCH_KEY_PASSWORD -keypass:env VELDWATCH_KEY_PASSWORD)
+     -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Dog Doku Personal Test" \
+     -storepass:env DOG_DOKU_KEY_PASSWORD -keypass:env DOG_DOKU_KEY_PASSWORD)
 fi
-"$bt/apksigner" sign --ks "$keystore" --ks-key-alias veldwatch --ks-pass env:VELDWATCH_KEY_PASSWORD \
-  --key-pass env:VELDWATCH_KEY_PASSWORD --v4-signing-enabled false --out "$work/Veldwatch.apk" "$work/aligned.apk"
-"$bt/apksigner" verify --verbose "$work/Veldwatch.apk"
-"$bt/zipalign" -c 4 "$work/Veldwatch.apk"
-mv "$work/Veldwatch.apk" "$out/Veldwatch.apk"
-echo "Built $out/Veldwatch.apk"
+"$bt/apksigner" sign --ks "$keystore" --ks-key-alias veldwatch --ks-pass env:DOG_DOKU_KEY_PASSWORD \
+  --key-pass env:DOG_DOKU_KEY_PASSWORD --v4-signing-enabled false --out "$work/DogDoku.apk" "$work/aligned.apk"
+"$bt/apksigner" verify --verbose "$work/DogDoku.apk"
+"$bt/zipalign" -c 4 "$work/DogDoku.apk"
+mv "$work/DogDoku.apk" "$out/DogDoku.apk"
+echo "Built $out/DogDoku.apk"

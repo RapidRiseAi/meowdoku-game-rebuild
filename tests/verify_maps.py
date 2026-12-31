@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from generate_boards import Logic, canonical
 
 data = (ROOT / "app/src/main/assets/boards.js").read_text()
-bank = json.loads(data.split("globalThis.VELD_BOARDS = ", 1)[1].strip().removesuffix(";"))
+bank = json.loads(data.split("globalThis.DOG_DOKU_BOARDS = ", 1)[1].strip().removesuffix(";"))
 
 
 def verify_map(terrain, columns, size):
@@ -28,7 +28,7 @@ def verify_map(terrain, columns, size):
                 if 0 <= x < n and 0 <= y < n and at in cells and at not in reached:
                     reached.add(at)
                     frontier.append(at)
-        assert reached == cells, "Disconnected habitat"
+        assert reached == cells, "Disconnected region"
 
     # Fixed row order with independent column and habitat masks. Stop on ambiguity.
     def search(row, last, used_cols, used_regions, prefix):
@@ -63,7 +63,7 @@ def main():
                 assert key not in seen, "Duplicate map under symmetry"
                 seen.add(key)
                 total += 1
-    print(f"{total} distinct maps: connected habitats, correct unique solutions and verified difficulty labels.")
+    print(f"{total} distinct maps: connected colour regions, correct unique solutions and verified difficulty labels.")
 
 
 if __name__ == "__main__":

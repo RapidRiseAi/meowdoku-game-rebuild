@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="za.rapidrise.veldwatch" android:versionCode="1" android:versionName="1.0.0">
+    package="za.rapidrise.veldwatch" android:versionCode="2" android:versionName="1.1.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
-    <application android:label="Veldwatch" android:icon="@drawable/veldwatch"
+    <application android:label="Dog Doku" android:icon="@mipmap/dog_doku"
         android:allowBackup="false" android:usesCleartextTraffic="false"
-        android:enableOnBackInvokedCallback="false" android:theme="@style/SurveyTheme">
+        android:enableOnBackInvokedCallback="false" android:theme="@style/PuzzleTheme">
         <activity android:name=".SurveyActivity" android:exported="true"
             android:configChanges="keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize">
             <intent-filter>

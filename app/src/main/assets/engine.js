@@ -2,9 +2,9 @@
 (() => {
   "use strict";
   const presets = {
-    Scout:   { size: 5, logic: "direct",  lives: 5, hints: 3, auto: true },
-    Tracker: { size: 7, logic: "layered", lives: 3, hints: 1, auto: true },
-    Ranger:  { size: 9, logic: "deep",    lives: 1, hints: 0, auto: false }
+    Easy:   { size: 5, logic: "direct",  lives: 5, hints: 3, auto: true },
+    Medium: { size: 7, logic: "layered", lives: 3, hints: 1, auto: true },
+    Expert:  { size: 9, logic: "deep",    lives: 1, hints: 0, auto: false }
   };
   const logicNames = { direct: "Direct", layered: "Layered", deep: "Lookahead" };
   const allowed = (value, list, fallback) => list.includes(value) ? value : fallback;
@@ -59,7 +59,7 @@
     return { size: n, cells, solution: found };
   }
   function createRound(cfg, ref) {
-    return { config: settings(cfg), ref, placed: [], marks: [], misses: [], hintsUsed: 0, hint: null, ms: 0, status: "playing", tool: "sight" };
+    return { config: settings(cfg), ref, placed: [], marks: [], misses: [], hintsUsed: 0, hint: null, ms: 0, status: "playing", markHistory: [] };
   }
   function conflict(map, a, b) {
     const n = map.size, ar = Math.floor(a / n), br = Math.floor(b / n), ac = a % n, bc = b % n;
@@ -68,29 +68,67 @@
   function autoExcluded(map, round, cell) {
     return round.config.auto && round.placed.some(p => p !== cell && conflict(map, p, cell));
   }
-  function play(map, round, cell) {
-    if (round.status !== "playing" || !Number.isInteger(cell) || cell < 0 || cell >= map.cells.length) return "ignored";
-    if (round.placed.includes(cell) || round.misses.includes(cell)) return "occupied";
-    const mark = round.marks.indexOf(cell);
-    if (round.tool === "mark" && mark >= 0) {
-      round.marks.splice(mark, 1);
+  function isOpen(map, round, cell) {
+    return round.status === "playing" && Number.isInteger(cell) && cell >= 0 && cell < map.cells.length &&
+      !round.placed.includes(cell) && !round.misses.includes(cell);
+  }
+  function toggleMark(map, round, cell) {
+    if (!isOpen(map, round, cell)) return "occupied";
+    const already = round.marks.indexOf(cell);
+    if (already < 0 && autoExcluded(map, round, cell)) return "occupied";
+    round.markHistory.push({cell, wasMarked: already >= 0});
+    if (round.markHistory.length > 200) round.markHistory.shift();
+    if (already >= 0) {
+      round.marks.splice(already, 1);
       return "cleared";
     }
-    if (autoExcluded(map, round, cell)) return "occupied";
-    if (round.tool === "mark") {
-      round.marks.push(cell);
-      return "marked";
-    }
-    if (round.marks.includes(cell)) return "markedAlready";
+    round.marks.push(cell);
+    return "marked";
+  }
+  function undoMark(round) {
+    if (round.status !== "playing" || !round.markHistory.length) return false;
+    const step = round.markHistory.pop();
+    round.marks = round.marks.filter(i => i !== step.cell);
+    if (step.wasMarked) round.marks.push(step.cell);
+    return true;
+  }
+  function clearMarksAt(round, cell) {
+    round.marks = round.marks.filter(i => i !== cell);
+    round.markHistory = round.markHistory.filter(step => step.cell !== cell);
+  }
+  function placeDog(map, round, cell) {
+    if (!isOpen(map, round, cell) || autoExcluded(map, round, cell)) return "occupied";
+    clearMarksAt(round, cell);
     if (map.solution.includes(cell)) {
       round.placed.push(cell);
       if (round.hint && round.hint.cell === cell) round.hint = null;
       if (round.placed.length === map.size) round.status = "won";
-      return round.status === "won" ? "won" : "sighted";
+      return round.status === "won" ? "won" : "dog";
     }
     round.misses.push(cell);
     if (round.config.lives && round.misses.length >= round.config.lives) round.status = "lost";
     return round.status === "lost" ? "lost" : "miss";
+  }
+
+  // The first tap always marks immediately. A second tap on the same tile replaces
+  // only that provisional change with placement, including when the tile was marked.
+  function taps() {
+    let previous = null;
+    function reset() { previous = null; }
+    function tap(map, round, cell, now) {
+      const second = previous && previous.round === round && previous.cell === cell &&
+        now >= previous.time && now - previous.time <= 350;
+      if (second) {
+        const changed = previous.changed;
+        reset();
+        if (changed) undoMark(round);
+        return placeDog(map, round, cell);
+      }
+      const result = toggleMark(map, round, cell);
+      previous = {round, cell, time: now, changed: result === "marked" || result === "cleared"};
+      return result;
+    }
+    return {tap, reset};
   }
   function hint(map, round) {
     if (round.status !== "playing") return null;
@@ -110,19 +148,19 @@
       let group;
       if (singleGroup < n) group = "row " + (singleGroup + 1);
       else if (singleGroup < 2*n) group = "column " + String.fromCharCode(65 + singleGroup % n);
-      else group = "habitat " + String.fromCharCode(65 + singleGroup % n);
+      else group = "colour group " + String.fromCharCode(65 + singleGroup % n);
       reason = "Only one possible cell remains in " + group + ".";
     } else {
       cell = map.solution.find(i => !round.placed.includes(i));
-      reason = "This is the confirmed sighting in habitat " + String.fromCharCode(65 + map.cells[cell]) + ".";
+      reason = "The dog for colour group " + String.fromCharCode(65 + map.cells[cell]) + " belongs on this tile.";
     }
     round.hintsUsed++;
-    round.marks = round.marks.filter(i => i !== cell);
+    clearMarksAt(round, cell);
     round.hint = { cell, reason };
     return round.hint;
   }
 
-  const api = { presets, logicNames, settings, presetName, drawMap, mapFrom, createRound, conflict, autoExcluded, play, hint };
-  globalThis.Veld = api;
+  const api = { presets, logicNames, settings, presetName, drawMap, mapFrom, createRound, conflict, autoExcluded, toggleMark, undoMark, placeDog, taps, hint };
+  globalThis.DogDoku = api;
   if (typeof module !== "undefined") module.exports = api;
 })();

@@ -1,6 +1,7 @@
-"""Smoke-test an installed APK on a disposable Android emulator with adb."""
+"""Exercise installation over the previous signed app with a real offline Android emulator."""
 import re
 import subprocess
+import sys
 import time
 import xml.etree.ElementTree as ET
 
@@ -9,58 +10,109 @@ PACKAGE = ACTIVITY.split("/")[0]
 
 
 def adb(*args, check=True):
-    return subprocess.run(["adb", *args], check=check, capture_output=True, timeout=45).stdout
+    return subprocess.run(["adb", *args], check=check, capture_output=True, timeout=55).stdout
 
 
-def visible(control):
-    # WebView populates Android's accessibility tree asynchronously on launch.
+def ui():
+    adb("shell", "uiautomator", "dump", "/sdcard/puzzle-ui.xml", check=False)
+    tree = ET.fromstring(adb("exec-out", "cat", "/sdcard/puzzle-ui.xml"))
+    for node in tree.iter("node"):
+        name = (node.get("text", "") + " " + node.get("content-desc", "")).strip()
+        bounds = list(map(int, re.findall(r"\d+", node.get("bounds", ""))))
+        if name and len(bounds) == 4:
+            left, top, right, bottom = bounds
+            if right > left and bottom > top:
+                yield name, ((left + right) // 2, (top + bottom) // 2)
+
+
+def visible(label):
     seen = []
     for _ in range(5):
-        adb("shell", "uiautomator", "dump", "/sdcard/veldwatch-ui.xml", check=False)
         try:
-            tree = ET.fromstring(adb("exec-out", "cat", "/sdcard/veldwatch-ui.xml"))
+            seen = list(ui())
+            for name, centre in seen:
+                if label.casefold() in name.casefold():
+                    return centre
         except (ET.ParseError, subprocess.SubprocessError):
-            time.sleep(1)
-            continue
-        seen = []
-        for node in tree.iter("node"):
-            name = (node.get("text", "") + " " + node.get("content-desc", "")).strip()
-            if name:
-                seen.append(name)
-            if control.casefold() not in name.casefold():
-                continue
-            bounds = list(map(int, re.findall(r"\d+", node.get("bounds", ""))))
-            if len(bounds) == 4:
-                left, top, right, bottom = bounds
-                if right > left and bottom > top:
-                    return (left + right) // 2, (top + bottom) // 2
-        time.sleep(1)
-    raise AssertionError(f"Missing control {control!r}. Visible labels: {seen[:45]}")
+            pass
+        time.sleep(.8)
+    raise AssertionError(f"Missing {label!r}. Visible labels: {[v[0] for v in seen][:45]}")
 
 
-def tap(control):
-    x, y = visible(control)
+def tap(label):
+    x, y = visible(label)
     adb("shell", "input", "tap", str(x), str(y))
+
+
+def double_tap(label):
+    x, y = visible(label)
+    # Start both Android shell input clients close together, independent of adb latency.
+    adb("shell", f"input tap {x} {y} & first=$!; sleep 0.10; input tap {x} {y}; wait $first")
 
 
 def launch():
     adb("shell", "am", "start", "-W", "-n", ACTIVITY)
 
 
+def dog_cell(size):
+    regions = {}
+    for name, _ in ui():
+        cell = re.search(r"\b([A-J])(10|[1-9]), colour ([A-J]),", name)
+        if cell:
+            col, row, colour = cell.groups()
+            regions[int(row)-1, ord(col)-65] = colour
+    assert len(regions) == size*size, "The entire grid should fit on the emulator screen"
+
+    def search(row, path, used):
+        if row == size:
+            return path
+        for col in range(size):
+            colour = regions[row,col]
+            if col in path or colour in used or (path and abs(col-path[-1]) < 2):
+                continue
+            answer = search(row+1, path+[col], used | {colour})
+            if answer is not None:
+                return answer
+        return None
+
+    columns = search(0, [], set())
+    assert columns
+    # Use row two so that the original A1 mark is independent of the placed dog.
+    col = columns[1]
+    return f"{chr(65+col)}2, colour {regions[1,col]}"
+
+
 if __name__ == "__main__":
+    # The workflow already installed the previous release on this disposable device.
     launch()
-    visible("Plan your survey")
     tap("Ranger")
     tap("Start survey")
-    visible("Caracal survey")
-    visible("9 × 9")
     tap("Rule out")
     tap("A1, habitat")
     visible("A1 ruled out")
-    adb("shell", "input", "keyevent", "4")
-    visible("Resume survey")
+    adb("shell", "am", "force-stop", PACKAGE)
+    result = adb("install", "-r", sys.argv[1])
+    assert b"Success" in result, result
+    launch()
+    tap("Continue puzzle")
+    visible("Expert puzzle")
+    visible("A1, colour A, marked")
+    target = dog_cell(9)
+    tap(target)
+    visible(target + ", marked")
+    double_tap(target)
+    visible(target + ", dog found")
+    visible("1/9")
     adb("shell", "am", "force-stop", PACKAGE)
     launch()
-    tap("Resume survey")
-    visible("A1, habitat A, ruled out by you")
-    print("Passed offline Android launch, expert selection, map rendering, marking and process-death recovery.")
+    tap("Continue puzzle")
+    visible(target + ", dog found")
+    visible("A1, colour A, marked")
+    # A second guess in the dog's row must fail. Its synthetic click must
+    # never dismiss the new result dialog or press one of its buttons.
+    wrong = "B2, colour" if target.startswith("A2,") else "A2, colour"
+    double_tap(wrong)
+    visible("Out of tries")
+    tap("Retry puzzle")
+    visible("0/9")
+    print("Passed signed upgrade, saved-game migration, single-tap marking, double-tap dog placement and offline process-death recovery.")

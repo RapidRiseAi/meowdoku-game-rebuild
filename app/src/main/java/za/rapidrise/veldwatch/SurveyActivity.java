@@ -24,7 +24,7 @@ import java.io.InputStream;
 public final class SurveyActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final String HOME_URL = "https://" + HOST + "/index.html";
-    private static final int PAPER = Color.rgb(246, 243, 233);
+    private static final int PAPER = Color.rgb(255, 248, 242);
     private WebView web;
 
     @Override protected void onCreate(Bundle state) {
@@ -99,7 +99,7 @@ public final class SurveyActivity extends Activity {
     }
 
     @Override protected void onPause() {
-        web.evaluateJavascript("window.veldLifecycle && window.veldLifecycle(false)", null);
+        web.evaluateJavascript("window.dogDokuLifecycle && window.dogDokuLifecycle(false)", null);
         web.onPause();
         super.onPause();
     }
@@ -107,11 +107,11 @@ public final class SurveyActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         web.onResume();
-        web.evaluateJavascript("window.veldLifecycle && window.veldLifecycle(true)", null);
+        web.evaluateJavascript("window.dogDokuLifecycle && window.dogDokuLifecycle(true)", null);
     }
 
     @Override public void onBackPressed() {
-        web.evaluateJavascript("Boolean(window.veldBack && window.veldBack())", new ValueCallback<String>() {
+        web.evaluateJavascript("Boolean(window.dogDokuBack && window.dogDokuBack())", new ValueCallback<String>() {
             @Override public void onReceiveValue(String handled) {
                 if (!"true".equals(handled) && !isFinishing()) finish();
             }

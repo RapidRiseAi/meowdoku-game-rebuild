@@ -1,36 +1,44 @@
-# Veldwatch
+# Dog Doku
 
-Veldwatch is an offline Android logic game set in South African caracal country. Find a caracal in each habitat, row and column. Two caracals cannot touch at a corner. Each map has exactly one solution.
+An offline Android puzzle game with colourful rounded tiles and an original floppy-eared pup. Your first game can be any size or difficulty.
 
-**Play on Android 8.0 or later.** Open the APK on your phone, allow installation from the app that opened the download if Android prompts, then tap **Install**. GitHub hosts this personal test build. The game runs entirely on the device. [Download the signed Veldwatch APK](https://github.com/RapidRiseAi/meowdoku-game-rebuild/raw/refs/heads/main/downloads/Veldwatch-1.0.0.apk)
+**[Download Dog Doku for Android](https://github.com/RapidRiseAi/meowdoku-game-rebuild/raw/refs/heads/main/downloads/DogDoku-1.1.0.apk)**
 
-## Choose a challenge
+Open the signed APK on a phone running Android 8.0 or later. If Android asks, allow installation from the browser or file manager that opened it. Choose **Update** if the earlier Veldwatch test app is installed. This version uses the same Android package and signer and imports your active puzzle, settings, marks, elapsed time and remaining allowances. A fresh installation starts at puzzle setup.
 
-Choose any preset or adjust the controls before starting. All sizes, difficulty settings and field assists are available on the first launch.
+## Play
 
-| Preset | Grid | Deduction difficulty | Mistake limit | Hints | Automatic markings |
+Find exactly one dog per colour, per row and per column. Dogs cannot touch, including diagonally.
+
+| Gesture or tool | What it does |
+| --- | --- |
+| Tap a tile once | Immediately adds or clears a pencil mark. |
+| Double-tap the same tile | Places a dog, including on a tile you marked earlier. A wrong guess uses one try. |
+| Quickly tap two different tiles | Marks each tile independently. |
+| Undo mark | Reverses the most recent pencil mark. |
+| Hint | Highlights a correct tile and explains a single-choice clue when available. |
+| Letters | Labels every tile with its colour group. Useful when two colours look similar. |
+| Keyboard | Tab to a tile, use Space to mark, or press D to place a dog. |
+
+The board saves locally after each move. Return to setup to continue it later or build a fresh puzzle. The timer pauses while you read the rules, change settings or leave the app.
+
+## Choose the difficulty
+
+Pick a preset, or change the grid, deduction difficulty, mistake allowance, hints and automatic marks separately.
+
+| Preset | Grid | Deduction | Mistakes | Hints | Auto marks |
 | --- | --- | --- | --- | --- | --- |
-| Scout | 5 × 5 | Direct | 5 | 3 | On |
-| Tracker | 7 × 7 | Layered | 3 | 1 | On |
-| Ranger | 9 × 9 | Lookahead | 1 | 0 | Off |
+| Easy | 5 × 5 | Direct | 5 | 3 | On |
+| Medium | 7 × 7 | Layered | 3 | 1 | On |
+| Expert | 9 × 9 | Lookahead | 1 | 0 | Off |
 
-- **Grid size** ranges from 5 × 5 to 10 × 10 in single-cell steps.
-- **Direct** boards can be solved by finding a row, column or habitat with a single candidate and repeating.
-- **Layered** boards also require deductions such as ruling out cells that conflict with every possible sighting in a habitat.
-- **Lookahead** boards resist those two techniques. Try a candidate in your head and follow its consequences. Other advanced strategies may work too.
-- **Field assists** set the mistake limit to 1, 3, 5 or unlimited and the hint allowance to 0, 1, 3 or unlimited. Automatic markings can be switched independently.
+Sizes run from 5 × 5 to 10 × 10. **Direct** puzzles yield to single remaining choices. **Layered** puzzles also need deductions across rows, columns or colours. **Lookahead** puzzles resist both techniques and reward following the consequences of a possible placement. The 216 original base boards have one solution each, with 12 boards for every size and difficulty combination. Each pool shuffles before repeating and can rotate or reflect its boards.
 
-There are 216 original base maps, 12 for each size and deduction setting. Each pool shuffles without replacement and can rotate or reflect its maps. When you open Setup or leave the app, your current sightings, marks, remaining allowances and active play time are saved locally.
+## Build and adjust
 
-Use **Sight** to log a caracal and **Rule out** to toggle a pencil mark. A dot indicates an automatic exclusion and an exclamation mark records a miss. Each habitat also has a letter. Pinch to enlarge dense boards if your WebView supports zoom.
+The Android Activity loads all game resources from the APK. The game requests zero Android permissions and plays offline. GitHub can host the APK directly.
 
-## Build or adjust the game
-
-The project uses a native Android Activity and locally bundled HTML, CSS and JavaScript. The game requests zero Android permissions. It needs no web host, server account or API key.
-
-1. Install JDK 17 or newer, Python 3.9 or newer, Node.js 18 or newer, and the Android SDK with platform 35 and Build Tools 35.0.0. The build script uses Bash and zip.
-2. Set `ANDROID_HOME` to the SDK directory.
-3. From the repository root, run the following commands.
+Install a JDK (17 or newer), Python 3.9+, Node.js 18+, Bash, zip, and the Android SDK with platform 35 and Build Tools 35.0.0. Set `ANDROID_HOME` to the SDK directory, then run these commands from the repository root.
 
 ```sh
 python3 tests/verify_maps.py
@@ -38,22 +46,19 @@ node --test tests/play.test.js
 bash tools/build_android.sh
 ```
 
-The build produces `build/Veldwatch.apk`. With a phone connected through USB debugging, run `adb install -r build/Veldwatch.apk` to install a matching update.
+The result is `build/DogDoku.apk`. To update the published testing build in place, point `DOG_DOKU_KEYSTORE` at the owner's private test signing backup before building. It uses the Android debug password `android`. For another keystore, set `DOG_DOKU_KEY_PASSWORD` and use alias `veldwatch`. A new local build with no existing key creates a separate personal test key in `~/.android/veldwatch-test.p12`. Keep signing files private. Version and package metadata live in `app/src/main/AndroidManifest.xml`.
 
-The first local build creates a personal test key in `~/.android/veldwatch-test.p12`. Android requires the same key to update an existing installation in place. To build an update for this repository's downloadable APK, use the private Veldwatch signing backup supplied to the owner and point `VELDWATCH_KEYSTORE` at that file. The test key uses the usual Android debug password, `android`. A custom keystore can supply its password in `VELDWATCH_KEY_PASSWORD`. Keep the signing file outside Git. Increment the version in `app/src/main/AndroidManifest.xml` for a new release.
-
-| To change | Start in |
+| Change | File |
 | --- | --- |
-| Presets, valid limits, hints, and placement rules | `app/src/main/assets/engine.js` |
-| Setup controls, labels, and persistence | `app/src/main/assets/app.js` and `index.html` |
-| Colours, typography, and layout | `app/src/main/assets/style.css` |
-| Map generation and difficulty grading | `tools/generate_boards.py` |
-| Android lifecycle, viewport and offline asset loading | `app/src/main/java/za/rapidrise/veldwatch/SurveyActivity.java` |
+| Presets, tap window, allowances, hints and game rules | `app/src/main/assets/engine.js` |
+| Actions, accessible controls and saved-game import | `app/src/main/assets/app.js` |
+| Layout, colour palette and graphics | `app/src/main/assets/style.css`, `app.js` and `puppy*.webp` |
+| Board generation and deduction grades | `tools/generate_boards.py` |
 
-To generate a different catalogue, change the generator seed or run `python3 tools/generate_boards.py --count 16` and adjust the generation limit if necessary. Run both verification commands before packaging. A separate row-by-row solver checks the shipped answers and uniqueness. The gameplay tests also complete all eight orientations of every base map.
+The map verifier uses a separate row-by-row solver. The gameplay tests solve all eight orientations of every base board and check single taps, double taps and undo history. GitHub Actions also installs the previous signed APK on an Android 11 emulator, upgrades it, and exercises the new controls offline.
 
-## Research behind the rules
+## Rules research and artwork
 
-Oakever describes one cat per region, row and column, with diagonal neighbours excluded. Its Android game uses a three-error budget and offers daily puzzles. An independent review of its numbered campaign found that board sizes fluctuate, with documented boards as large as 10 × 10. Veldwatch uses independently generated maps, original art and player-selected difficulty. [Oakever's Android listing](https://play.google.com/store/apps/details?id=com.oakever.meowdoku) · [Independent progression notes](https://meowdoku.run/levels)
+Oakever describes one cat per row, column and coloured region, with diagonal contact forbidden. Its Android game uses a numbered campaign, and independent walkthroughs document different board sizes across that campaign. Dog Doku uses the underlying placement rules with independently generated boards and freely chosen difficulty. [Publisher's Android listing](https://play.google.com/store/apps/details?id=com.oakever.meowdoku) · [Campaign progression notes](https://meowdoku.run/levels)
 
-The app includes an original generated caracal illustration and locally bundled subsets of DM Sans and Fraunces. Their SIL Open Font License notices are included in `app/src/main/assets/type/`.
+The puppy is original generated artwork. The bundled DM Sans and Nunito font subsets include their SIL Open Font License notices in `app/src/main/assets/type/`.
