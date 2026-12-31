@@ -70,7 +70,7 @@
   }
   function isOpen(map, round, cell) {
     return round.status === "playing" && Number.isInteger(cell) && cell >= 0 && cell < map.cells.length &&
-      !round.placed.includes(cell) && !round.misses.includes(cell);
+      !round.placed.includes(cell) && !round.misses.includes(cell) && !(round.givenMarks || []).includes(cell);
   }
   function toggleMark(map, round, cell) {
     if (!isOpen(map, round, cell)) return "occupied";
@@ -115,14 +115,14 @@
   function taps() {
     let previous = null;
     function reset() { previous = null; }
-    function tap(map, round, cell, now) {
+    function tap(map, round, cell, now, place = placeDog) {
       const second = previous && previous.round === round && previous.cell === cell &&
         now >= previous.time && now - previous.time <= 350;
       if (second) {
         const changed = previous.changed;
         reset();
         if (changed) undoMark(round);
-        return placeDog(map, round, cell);
+        return place(map, round, cell);
       }
       const result = toggleMark(map, round, cell);
       previous = {round, cell, time: now, changed: result === "marked" || result === "cleared"};

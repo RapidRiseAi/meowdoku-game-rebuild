@@ -35,7 +35,9 @@
   data.config = E.settings(data.config || E.presets.Easy);
   data.letters = data.letters === true;
   if (!data.bags || typeof data.bags !== "object" || Array.isArray(data.bags)) data.bags = {};
-  let map, screen="setup", dialog=null, oldFocus=null, lastTick=null, foreground=true;
+  if (!data.practice || typeof data.practice!=="object" || Array.isArray(data.practice)) data.practice={};
+  let map, activeRound=null, mode="play", screen="setup", dialog=null, oldFocus=null, lastTick=null, foreground=true;
+  const learning=()=>screen==="game" && mode==="practice";
   function restore(r) {
     if (!r || !r.config || !r.ref) return false;
     const c=E.settings(r.config), ref=r.ref;
@@ -54,15 +56,26 @@
     map=m;return true;
   }
   if (!restore(data.round)) data.round=null;
+  if (!restore(data.practice.free)) data.practice.free=null;
+  const savedLesson=data.practice.lesson;
+  const checkpoint=savedLesson && globalThis.DOG_DOKU_LESSONS.find(l=>l.id===savedLesson.lessonId);
+  if (!checkpoint || !restore(savedLesson) || checkpoint.cfg.size!==savedLesson.config.size ||
+      checkpoint.cfg.logic!==savedLesson.config.logic || checkpoint.ref.index!==savedLesson.ref.index ||
+      checkpoint.ref.orientation!==savedLesson.ref.orientation || !checkpoint.placed.every(i=>savedLesson.placed.includes(i))) {
+    data.practice.lesson=null;
+  } else {
+    savedLesson.givenMarks=checkpoint.excluded.slice();
+    savedLesson.lessonComplete=savedLesson.lessonComplete===true;
+  }
   function save(){try{localStorage.setItem(storeKey,JSON.stringify(data));}catch(_){/* Keep this session playable when storage is full. */}}
   function elapsed(ms){const s=Math.floor(ms/1000);return Math.floor(s/60).toString().padStart(2,"0")+":"+(s%60).toString().padStart(2,"0");}
   function tick(){
-    if (!data.round) return;
-    if (lastTick!==null){const now=performance.now();data.round.ms+=Math.max(0,now-lastTick);lastTick=now;}
-    const label=elapsed(data.round.ms);if($("elapsed").textContent!==label)$("elapsed").textContent=label;
+    if (!activeRound || mode!=="play") return;
+    if (lastTick!==null){const now=performance.now();activeRound.ms+=Math.max(0,now-lastTick);lastTick=now;}
+    const label=elapsed(activeRound.ms);if($("elapsed").textContent!==label)$("elapsed").textContent=label;
   }
   function clockState(){
-    tick();lastTick=screen==="game" && data.round && data.round.status==="playing" && !dialog && !document.hidden && foreground?performance.now():null;save();
+    tick();lastTick=screen==="game" && mode==="play" && activeRound && activeRound.status==="playing" && !dialog && !document.hidden && foreground?performance.now():null;save();
   }
   let ticks=0;
   setInterval(()=>{if(lastTick!==null){tick();if(++ticks%5===0)save();}},1000);
@@ -120,7 +133,7 @@
     });
   }
   function renderGame(){
-    const r=data.round,c=r.config;
+    const r=activeRound,c=r.config;
     $("game-title").textContent=E.presetName(c)+" puzzle";$("game-subtitle").textContent=c.size+" × "+c.size+"  ·  "+E.logicNames[c.logic];
     $("found").textContent=r.placed.length+"/"+c.size;
     const lives=c.lives-r.misses.length;
@@ -128,11 +141,13 @@
     const left=c.hints===-1?"∞":Math.max(0,c.hints-r.hintsUsed);
     $("hint-count").textContent=String(left);$("hint-tool").disabled=r.status!=="playing" || (!r.hint && left===0);
     $("undo-tool").disabled=r.status!=="playing" || r.markHistory.length===0;
-    $("labels-tool").setAttribute("aria-pressed",String(data.letters));$("board").classList.toggle("with-letters",data.letters);
+    const labels=learning()?trainer.letters():data.letters;
+    $("labels-tool").setAttribute("aria-pressed",String(labels));$("board").classList.toggle("with-letters",labels);
     Array.from($("board").children).forEach((cell,i)=>{
       let state="",description="open";
       if(r.placed.includes(i)){state="dog";description="dog found";}
       else if(r.misses.includes(i)){state="miss";description="wrong guess";}
+      else if(r.givenMarks && r.givenMarks.includes(i)){state="dot";description="starting exclusion";}
       else if(r.marks.includes(i)){state="cross";description="marked";}
       else if(E.autoExcluded(map,r,i)){state="dot";description="automatically marked";}
       const token=cell.lastElementChild;
@@ -144,20 +159,29 @@
       cell.classList.toggle("is-hint",highlight);
       cell.setAttribute("aria-label",position(i)+", colour "+letter(map.cells[i])+", "+description+(highlight?", hint":""));
     });
+    if(learning())trainer.board();
     tick();
   }
   function note(s){$("note").textContent=s;}
   function hintText(h){return position(h.cell)+". "+h.reason+" Double-tap the highlighted tile.";}
-  function act(cell,result){
+  function act(cell,result,reason){
     if(result==="dog")note("Dog found in colour "+letter(map.cells[cell])+"!");
     else if(result==="miss")note("No dog at "+position(cell)+". Try another tile.");
     else if(result==="occupied")note("This tile is already accounted for.");
     else if(result==="marked")note(position(cell)+" marked.");
     else if(result==="cleared")note("Mark cleared at "+position(cell)+".");
-    renderGame();save();
-    if(result==="won" || result==="lost"){taps.reset();clockState();showResult();}
+    renderGame();
+    if(learning())trainer.after(cell,result,reason);
+    save();
+    if((result==="won" || result==="lost") && !activeRound.lessonId){taps.reset();clockState();showResult();}
   }
-  function tapCell(cell){if(!dialog && screen==="game")act(cell,taps.tap(map,data.round,cell,performance.now()));}
+  function tapCell(cell,keyboardDog=false){
+    if(dialog || screen!=="game" || (learning() && trainer.intercept(cell)))return;
+    const reason=learning()?trainer.before(cell):null;
+    const place=learning()?trainer.place:E.placeDog;
+    const result=keyboardDog?place(map,activeRound,cell):taps.tap(map,activeRound,cell,performance.now(),place);
+    act(cell,result,reason);
+  }
   const board=$("board");
   const tileFrom=target=>target.closest && target.closest("button.tile");
   let pointer=null,lastPointer=null;
@@ -193,17 +217,32 @@
   board.addEventListener("keydown",e=>{
     const tile=tileFrom(e.target);
     if(!dialog && tile && (e.key==="d" || e.key==="D") && !e.repeat){
-      e.preventDefault();taps.reset();const cell=Number(tile.dataset.cell);act(cell,E.placeDog(map,data.round,cell));
+      e.preventDefault();taps.reset();tapCell(Number(tile.dataset.cell),true);
     }
   });
-  function showGame(){
-    screen="game";document.body.classList.add("in-game");$("back").hidden=false;$("setup").hidden=true;$("game").hidden=false;
-    taps.reset();pointer=null;lastPointer=null;buildBoard();renderGame();note(data.round.hint?hintText(data.round.hint):"");window.scrollTo(0,0);clockState();
+  function showGame(which="play"){
+    tick();lastTick=null;mode=which;activeRound=which==="practice"?trainer.current():data.round;
+    if(!activeRound){showHome(which);return;}
+    map=E.mapFrom(bank,activeRound.config,activeRound.ref);screen="game";
+    document.body.classList.add("in-game");document.body.classList.toggle("in-practice",learning());
+    document.body.classList.toggle("in-lesson",!!activeRound.lessonId);
+    $("back").hidden=false;$("back").setAttribute("aria-label",learning()?"Back to practice":"Back to puzzle setup");
+    $("mode-tabs").hidden=true;$("school").hidden=true;$("setup").hidden=true;$("game").hidden=false;
+    $("coach-tools").hidden=!learning();$("lesson-task").hidden=!activeRound.lessonId;
+    taps.reset();pointer=null;lastPointer=null;
+    buildBoard();if(learning())trainer.prepare(map);renderGame();
+    note(activeRound.hint?hintText(activeRound.hint):"");window.scrollTo(0,0);clockState();
   }
-  function showSetup(){
-    tick();screen="setup";taps.reset();pointer=null;lastPointer=null;document.body.classList.remove("in-game");
-    $("back").hidden=true;$("game").hidden=true;$("setup").hidden=false;renderSetup();window.scrollTo(0,0);clockState();
+  function showHome(which="play"){
+    tick();lastTick=null;activeRound=null;mode=which;screen=which==="practice"?"school":"setup";
+    taps.reset();pointer=null;lastPointer=null;document.body.classList.remove("in-game","in-practice","in-lesson");
+    $("back").hidden=true;$("game").hidden=true;$("mode-tabs").hidden=false;
+    $("setup").hidden=screen!=="setup";$("school").hidden=screen!=="school";
+    $("play-tab").setAttribute("aria-pressed",String(screen==="setup"));$("practice-tab").setAttribute("aria-pressed",String(screen==="school"));
+    if(screen==="school")trainer.home();else renderSetup();
+    window.scrollTo(0,0);clockState();
   }
+  const showSetup=()=>showHome("play"),showSchool=()=>showHome("practice");
   function start(retry=false){
     const c=retry?data.round.config:E.settings(data.config),ref=retry?data.round.ref:E.drawMap(bank,c,data.bags);
     data.round=E.createRound(c,ref);map=E.mapFrom(bank,c,ref);showGame();
@@ -215,14 +254,17 @@
       const b=document.createElement("button");b.className=i?"secondary":"primary";b.textContent=name;
       b.onclick=()=>{close(false);fn();};$("sheet-actions").appendChild(b);
     });
-    $("veil").hidden=false;$("sheet").focus();
+    $("veil").hidden=false;$("sheet").focus();document.querySelector(".shell").setAttribute("aria-hidden","true");
   }
   function close(fallback=true){
-    const was=dialog;dialog=null;$("veil").hidden=true;clockState();
-    if(was==="result" && fallback)showSetup();else if(oldFocus && !oldFocus.closest("[hidden]"))oldFocus.focus();
+    const was=dialog;dialog=null;$("veil").hidden=true;document.querySelector(".shell").removeAttribute("aria-hidden");clockState();
+    if(was==="result" && fallback)showHome(mode);else if(oldFocus && !oldFocus.closest("[hidden]"))oldFocus.focus();
   }
   function showResult(){
-    const r=data.round,won=r.status==="won";
+    const r=activeRound,won=r.status==="won";
+    if(learning()){
+      popup("result","All pups found!","<p>You found all "+map.size+" dogs on this practice board.</p>",[["Another practice puzzle",trainer.newFree],["Back to practice",showSchool]]);return;
+    }
     const text=won?"You found all "+map.size+" dogs in "+elapsed(r.ms)+".":"You used all your tries. Have another go or change the settings.";
     const stats=r.misses.length+" mistake"+(r.misses.length===1?"":"s")+" · "+r.hintsUsed+" hint"+(r.hintsUsed===1?"":"s");
     popup("result",won?"All pups found!":"Out of tries","<p>"+text+"</p><p>"+stats+"</p>",
@@ -230,13 +272,14 @@
           [["Retry puzzle",()=>start(true)],["Change difficulty",showSetup]]);
   }
   $("start").onclick=()=>{if(data.round && data.round.status==="playing")popup("replace","Start a fresh puzzle?","<p>Starting a new puzzle replaces the one you can currently continue.</p>",[["Start new puzzle",()=>start()],["Keep current puzzle",()=>{}]]);else start();};
-  $("resume").onclick=showGame;$("back").onclick=showSetup;
-  $("hint-tool").onclick=()=>{taps.reset();const h=E.hint(map,data.round);if(h){note(hintText(h));renderGame();save();}};
-  $("undo-tool").onclick=()=>{taps.reset();if(E.undoMark(data.round)){note("Last mark undone.");renderGame();save();}};
-  $("labels-tool").onclick=()=>{taps.reset();data.letters=!data.letters;renderGame();save();note(data.letters?"Colour letters on.":"Colour letters off.");};
+  $("resume").onclick=()=>showGame("play");$("back").onclick=()=>showHome(mode);
+  $("play-tab").onclick=showSetup;$("practice-tab").onclick=showSchool;
+  $("hint-tool").onclick=()=>{taps.reset();if(learning() && trainer.hint())return;const h=E.hint(map,activeRound);if(h){note(hintText(h));renderGame();save();}};
+  $("undo-tool").onclick=()=>{taps.reset();if(E.undoMark(activeRound)){if(learning())trainer.resetInspect();note("Last mark undone.");renderGame();save();}};
+  $("labels-tool").onclick=()=>{taps.reset();const on=learning()?trainer.toggleLetters():(data.letters=!data.letters);renderGame();save();note(on?"Colour letters on.":"Colour letters off.");};
   $("help").onclick=()=>popup("help","How to play",'<ul><li>Find one dog in each colour.</li><li>Each row and each column holds one dog.</li><li>Dogs cannot touch, even at a corner.</li></ul><h3>Tap to play</h3><p>Tap a tile once to add or clear a mark. Double-tap the same tile to place a dog, even on a mark. On a keyboard, press D on a focused tile to place a dog.</p><p><strong>Hint</strong> highlights a correct tile. <strong>Undo mark</strong> reverses a pencil mark. <strong>Letters</strong> labels each colour group.</p>',[["Got it",()=>{}]]);
-  $("close-sheet").onclick=()=>close();$("veil").onclick=e=>{if(e.target===$("veil"))close();};
-  window.dogDokuBack=()=>{if(dialog){close();return true;}if(screen==="game"){showSetup();return true;}return false;};
+  $("close-sheet").onclick=()=>close();$("veil").onclick=e=>{if(dialog!=="result" && e.target===$("veil"))close();};
+  window.dogDokuBack=()=>{if(dialog){close();return true;}if(screen==="game"){showHome(mode);return true;}if(screen==="school"){showSetup();return true;}return false;};
   document.addEventListener("keydown",e=>{
     if(e.key==="Escape" && window.dogDokuBack())e.preventDefault();
     if(e.key==="Tab" && dialog){
@@ -244,6 +287,11 @@
       if(e.shiftKey && (document.activeElement===first || document.activeElement===$("sheet"))){e.preventDefault();last.focus();}
       else if(!e.shiftKey && document.activeElement===last){e.preventDefault();first.focus();}
     }
+  });
+  const trainer=globalThis.DogDokuPractice.create({
+    data:data.practice,normalConfig:()=>data.config,round:()=>activeRound,open:()=>showGame("practice"),
+    home:showSchool,gestures:taps,save,note,
+    confirmFree:startNew=>popup("replace","Replace your practice board?","<p>A new full board will take the place of your saved practice puzzle.</p>",[["Start new board",startNew],["Keep current board",()=>{}]])
   });
   renderSetup();
 })();

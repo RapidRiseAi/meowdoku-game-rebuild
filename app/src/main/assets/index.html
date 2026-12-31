@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Dog Doku</title>
   <link rel="stylesheet" href="style.css">
-  <script defer src="boards.js"></script><script defer src="engine.js"></script><script defer src="app.js"></script>
+  <script defer src="boards.js"></script><script defer src="engine.js"></script><script defer src="coach.js"></script><script defer src="lessons.js"></script><script defer src="practice.js"></script><script defer src="app.js"></script>
 </head>
 <body>
   <div class="shell">
@@ -16,6 +16,7 @@
       <div class="brand" aria-label="Dog Doku"><span class="brand-paw" data-icon="paw"></span><span>Dog <em>Doku</em></span></div>
       <button class="round" id="help" aria-label="How to play" title="How to play"><span data-icon="help"></span></button>
     </header>
+    <nav class="mode-tabs" id="mode-tabs" aria-label="Game mode"><button id="play-tab" aria-pressed="true">Play</button><button id="practice-tab" aria-pressed="false">Practice</button></nav>
     <main id="setup">
       <section class="welcome">
         <div class="welcome-text"><h1>Pick your<br>puzzle.</h1><p>One pup in every colour.</p></div>
@@ -41,16 +42,30 @@
       </div>
       <div class="start-bar"><button class="primary" id="start"><span data-icon="play"></span>Play puzzle</button></div>
     </main>
+    <main id="school" hidden>
+      <div class="school-intro"><h1>Practice puzzles</h1><p>Learn one move at a time, or practise on a full board.</p></div>
+      <button class="resume" id="school-resume" hidden><span class="resume-paw" data-icon="paw"></span><span><strong>Continue practice</strong><small id="school-resume-label"></small></span><span data-icon="play"></span></button>
+      <button class="switch-row coach-switch" id="school-explain" role="switch" aria-checked="false"><span><strong>Explain my moves</strong><small>Show the reason after a tap. You can also ask on demand.</small></span><span class="switch"></span></button>
+      <div class="section-heading"><h2>Short lessons</h2><small id="lesson-progress"></small></div>
+      <div class="topic-tabs" id="topic-tabs" role="group" aria-label="Lesson topics"></div>
+      <div class="lesson-list" id="lesson-list"></div>
+      <div class="free-card"><div><h2>Full practice puzzle</h2><p id="free-settings"></p></div><button class="primary" id="free-start">Practise a full board</button><button class="inline-link" id="free-new" hidden>Start a different board</button><button class="inline-link" id="free-config" aria-expanded="false">Change size or difficulty</button><div id="free-options" hidden><label>Grid size <select id="free-size"></select></label><label>Deduction <select id="free-logic"></select></label></div></div>
+    </main>
     <main id="game" hidden>
       <div class="game-heading"><div><h1 id="game-title">Custom puzzle</h1><p id="game-subtitle"></p></div>
         <div class="timer" aria-label="Elapsed time"><span data-icon="clock"></span><span id="elapsed">00:00</span></div>
       </div>
+      <section class="lesson-task" id="lesson-task" hidden><b id="lesson-task-title"></b><p id="lesson-prompt"></p><div id="lesson-follow" hidden><button id="next-lesson">Next lesson</button><button id="all-lessons">All lessons</button><button id="retry-lesson">Replay</button></div></section>
       <div class="status-strip">
         <div class="status-chip dogs"><span data-icon="paw"></span><span><b id="found"></b> dogs</span></div>
         <div class="status-chip lives"><span data-icon="heart"></span><span id="remaining"></span></div>
       </div>
-      <div id="board-frame" class="board-frame"><div id="board" role="group" aria-label="Dog puzzle board"></div></div>
+      <div id="board-frame" class="board-frame"><div class="axis-top" id="axis-top" aria-hidden="true"></div><div class="axis-side" id="axis-side" aria-hidden="true"></div><div id="board" role="group" aria-label="Dog puzzle board"></div></div>
       <p class="gesture-guide"><span data-icon="tap"></span><span><b>Tap</b> to mark <i></i> <b>Double-tap</b> for a dog</span></p>
+      <section id="coach-tools" class="coach-tools" hidden>
+        <div class="coach-actions"><button id="inspect" aria-pressed="false">Why this tile?</button><button id="auto-explain" role="switch" aria-checked="false">Explain moves <span class="switch"></span></button></div>
+        <div id="proof-card" class="proof-card" hidden><button id="close-proof" aria-label="Close explanation">×</button><strong id="proof-title" aria-live="polite"></strong><p id="proof-text" aria-live="polite"></p><details id="proof-details"><summary>See the steps</summary><ol id="proof-list"></ol></details></div>
+      </section>
       <div class="tools" role="group" aria-label="Puzzle tools">
         <button id="hint-tool"><span class="tool-icon tint-yellow"><span data-icon="bulb"></span><b id="hint-count"></b></span><span>Hint</span></button>
         <button id="undo-tool"><span class="tool-icon tint-blue"><span data-icon="undo"></span></span><span>Undo mark</span></button>

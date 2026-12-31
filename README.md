@@ -2,9 +2,9 @@
 
 An offline Android puzzle game with colourful rounded tiles and an original floppy-eared pup. Your first game can be any size or difficulty.
 
-**[Download Dog Doku for Android](https://github.com/RapidRiseAi/meowdoku-game-rebuild/raw/refs/heads/main/downloads/DogDoku-1.1.0.apk)**
+**[Download Dog Doku for Android](https://github.com/RapidRiseAi/meowdoku-game-rebuild/raw/refs/heads/main/downloads/DogDoku-1.2.0.apk)**
 
-Open the signed APK on a phone running Android 8.0 or later. If Android asks, allow installation from the browser or file manager that opened it. Choose **Update** if the earlier Veldwatch test app is installed. This version uses the same Android package and signer and imports your active puzzle, settings, marks, elapsed time and remaining allowances. A fresh installation starts at puzzle setup.
+Open the signed APK on a phone running Android 8.0 or later. If Android asks, allow installation from the browser or file manager that opened it. Choose **Update** if an earlier Dog Doku or Veldwatch test build is installed. This version uses the same Android package and signer and imports your active puzzle, settings, marks, elapsed time and remaining allowances. A fresh installation starts at puzzle setup.
 
 ## Play
 
@@ -21,6 +21,14 @@ Find exactly one dog per colour, per row and per column. Dogs cannot touch, incl
 | Keyboard | Tab to a tile, use Space to mark, or press D to place a dog. |
 
 The board saves locally after each move. Return to setup to continue it later or build a fresh puzzle. The timer pauses while you read the rules, change settings or leave the app.
+
+## Practice
+
+Open **Practice → Basics → One per row** for a first lesson. A dog is already on the board. Mark any other tile in its row to finish. All 13 short lessons are available from the start. They cover rows, columns, colours, touching corners, the last open tile, intersecting groups, shared exclusions, reserved pairs and triples, and following an assumption to a contradiction.
+
+For a reason on demand, tap **Why this tile?** and then any tile. Read the explanation, see which tiles it refers to, and expand **See the steps** when a deduction has multiple parts. Inspecting leaves the board untouched. Switch on **Explain moves** to see the reasoning after each tap. The switch starts off. Lessons wait for you to replay, choose another or go back.
+
+**Practise a full board** opens an untimed puzzle with unlimited tries and hints. Choose its size and deduction difficulty separately. Your regular puzzle, full practice board and latest short lesson each save on this device.
 
 ## Choose the difficulty
 
@@ -42,7 +50,7 @@ Install a JDK (17 or newer), Python 3.9+, Node.js 18+, Bash, zip, and the Androi
 
 ```sh
 python3 tests/verify_maps.py
-node --test tests/play.test.js
+node --test tests/*.test.js
 bash tools/build_android.sh
 ```
 
@@ -53,6 +61,7 @@ The result is `build/DogDoku.apk`. To update the published testing build in plac
 | Presets, tap window, allowances, hints and game rules | `app/src/main/assets/engine.js` |
 | Actions, accessible controls and saved-game import | `app/src/main/assets/app.js` |
 | Layout, colour palette and graphics | `app/src/main/assets/style.css`, `app.js` and `puppy*.webp` |
+| Lesson checkpoints and per-tile explanations | `tools/make_lessons.js`, `app/src/main/assets/coach.js` and `practice.js` |
 | Board generation and deduction grades | `tools/generate_boards.py` |
 
 The map verifier uses a separate row-by-row solver. The gameplay tests solve all eight orientations of every base board and check single taps, double taps and undo history. GitHub Actions also installs the previous signed APK on an Android 11 emulator, upgrades it, and exercises the new controls offline.

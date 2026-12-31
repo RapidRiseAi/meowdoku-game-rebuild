@@ -1,0 +1,176 @@
+(() => {
+  "use strict";
+  const E=globalThis.DogDoku,C=globalThis.DogDokuCoach,lessons=globalThis.DOG_DOKU_LESSONS;
+  const $=id=>document.getElementById(id);
+  const basics=["row","column","colour","corner"];
+  const getLesson=id=>lessons.find(l=>l.id===id);
+  function prompt(m,l){
+    const step=l.step,t=step.targets[0],dog=step.refs[0],at=i=>C.coord(i,m.n);
+    if(basics.includes(l.id)){
+      if(l.id==="corner")return "Mark a tile that would touch the dog at "+at(dog)+" diagonally.";
+      const axis=["row","column","colour"].indexOf(l.id);
+      return "The dog at "+at(dog)+" uses "+C.name(m,m.ids[dog][axis])+". Mark another tile in that "+l.id+".";
+    }
+    if(l.id==="only")return "Find the last available tile in "+C.name(m,step.g)+" and double-tap it to place its dog.";
+    if(l.id==="assume")return "Imagine a dog at "+at(t)+". Follow its consequences, then mark the tile if the board stops working.";
+    if(l.id==="overlap")return "Look at all remaining options in "+C.name(m,step.g)+". Mark one outside tile that every option would block.";
+    if(l.id==="pair" || l.id==="triple")return "The dogs in "+step.groups.map(g=>C.name(m,g)).join(", ")+" reserve "+step.bins.map(g=>C.name(m,g)).join(", ")+". Mark one outside tile that would take a reserved space.";
+    return C.name(m,step.g)[0].toUpperCase()+C.name(m,step.g).slice(1)+" is confined to "+C.name(m,step.dest)+". Mark another tile in "+C.name(m,step.dest)+" that must stay empty.";
+  }
+  function lessonReason(m,l,t){
+    const step=l.step;
+    if(basics.includes(l.id))return C.direct(m,step.refs[0],t,l.id);
+    if(l.id==="assume")return C.assumption(m,l.placed,l.excluded,t);
+    return C.wording(m,step,t);
+  }
+  function create(api){
+    const p=api.data,bank=globalThis.DOG_DOKU_BOARDS;
+    p.explain=p.explain===true;p.letters=p.letters!==false;
+    p.done=Array.isArray(p.done)?p.done.filter(id=>getLesson(id)):[];
+    p.bags=p.bags && typeof p.bags==="object"?p.bags:{};
+    p.config=E.settings(p.config || api.normalConfig());
+    let topic=["Basics","Combine clues","Deeper moves"].includes(p.topic)?p.topic:"Basics";
+    let model=null,readProof=null,cacheKey="",inspecting=false,selected=null,related=[],hintTile=null,ignoreTile=null;
+    const lesson=()=>api.round() && getLesson(api.round().lessonId);
+    const current=()=>p.last==="lesson"?p.lesson:p.free;
+    function setExplain(value){
+      p.explain=value;$("school-explain").setAttribute("aria-checked",String(value));$("auto-explain").setAttribute("aria-checked",String(value));
+      if(!value)clearProof();api.save();
+    }
+    function clearProof(){
+      selected=null;related=[];$("proof-card").hidden=true;$("proof-details").open=false;paint();
+    }
+    function paint(){
+      Array.from($("board").children).forEach((cell,i)=>{
+        cell.classList.toggle("proof-target",selected===i || hintTile===i);
+        cell.classList.toggle("proof-source",related.includes(i) && selected!==i);
+      });
+      $("inspect").setAttribute("aria-pressed",String(inspecting));$("inspect").textContent=inspecting?"Tap a tile…":"Why this tile?";
+    }
+    function resetInspect(){inspecting=false;ignoreTile=null;hintTile=null;clearProof();}
+    function prepare(m){
+      model=C.makeModel(m);readProof=null;cacheKey="";resetInspect();setExplain(p.explain);
+      $("axis-top").textContent="";$("axis-side").textContent="";
+      for(let i=0;i<m.size;i++){
+        const col=document.createElement("span"),row=document.createElement("span");
+        col.textContent=String.fromCharCode(65+i);row.textContent=String(i+1);
+        $("axis-top").appendChild(col);$("axis-side").appendChild(row);
+      }
+      $("board-frame").style.setProperty("--axis-count",m.size);
+    }
+    function proof(t){
+      const r=api.round(),l=lesson();
+      if(l && l.step.targets.includes(t))return lessonReason(model,l,t);
+      const k=r.placed.join(",")+"/"+r.misses.join(",");
+      if(!readProof || k!==cacheKey){readProof=C.analyse(model,r.placed,r.misses);cacheKey=k;}
+      return readProof(t);
+    }
+    function display(t,reason){
+      selected=t;related=reason.refs || [];hintTile=null;
+      $("proof-title").textContent=C.coord(t,model.n)+" · "+reason.title;$("proof-text").textContent=reason.text;
+      $("proof-list").textContent="";$("proof-details").open=false;
+      const detail=reason.details || [];$("proof-details").hidden=!detail.length;
+      for(const line of detail){const item=document.createElement("li");item.textContent=line;$("proof-list").appendChild(item);}
+      $("proof-card").hidden=false;paint();
+    }
+    function intercept(t){
+      if(inspecting){
+        inspecting=false;display(t,proof(t));ignoreTile={cell:t,time:performance.now()};api.gestures.reset();
+        $("proof-card").scrollIntoView({block:"nearest"});
+        api.note("");return true;
+      }
+      if(ignoreTile && ignoreTile.cell===t && performance.now()-ignoreTile.time<350)return true;
+      ignoreTile=null;
+      if(lesson() && api.round().lessonComplete)return true;
+      return false;
+    }
+    function place(m,r,t){
+      const l=lesson();
+      if(l && (l.step.action!=="place" || !l.step.targets.includes(t)))return "lessonPlacement";
+      return E.placeDog(m,r,t);
+    }
+    function before(t){return p.explain?proof(t):null;}
+    function after(t,result,why){
+      hintTile=null;
+      const l=lesson(),r=api.round(),wins=l && l.step.targets.includes(t) &&
+        ((l.step.action==="mark" && result==="marked") || (l.step.action==="place" && ["dog","won"].includes(result)));
+      if(wins){
+        r.lessonComplete=true;if(!p.done.includes(l.id))p.done.push(l.id);
+        hintTile=null;api.note("Lesson complete. You can ask why, replay it or pick another.");
+      }else if(l && !r.lessonComplete){
+        if(result==="lessonPlacement")api.note(l.step.action==="mark"?"This puzzle asks for a mark. Tap a tile once.":"Try the dog that satisfies this lesson’s clue.");
+        else if(result==="marked")api.note(l.step.action==="place"?"This lesson asks you to place a dog with a double-tap.":"That mark does not finish this lesson. Try another tile or ask why.");
+      }
+      if(why)display(t,wins?lessonReason(model,l,t):why);
+      else if(!inspecting)clearProof();
+      board();api.save();
+    }
+    function board(){
+      const l=lesson(),r=api.round();
+      $("coach-tools").hidden=false;$("lesson-task").hidden=!l;
+      if(l){
+        $("game-title").textContent=l.title;$("game-subtitle").textContent=l.group+" · Short lesson";
+        $("lesson-task-title").textContent=r.lessonComplete?"Lesson complete":"Your move";
+        $("lesson-prompt").textContent=r.lessonComplete?(l.step.action==="mark"?"You found a tile that can be crossed out.":"You found the forced dog."):prompt(model,l)+(l.excluded.length?" Dots are tiles already ruled out.":"");
+        $("lesson-follow").hidden=!r.lessonComplete;
+        $("next-lesson").textContent=lessons.indexOf(l)===lessons.length-1?"Back to practice":"Next lesson";
+        $("hint-count").textContent="∞";$("hint-tool").disabled=!!r.lessonComplete || !l.step.targets.length;
+        $("undo-tool").disabled=!!r.lessonComplete || !r.markHistory.length;
+      }else{$("game-title").textContent="Practice puzzle";$("game-subtitle").textContent=r.config.size+" × "+r.config.size+" · "+E.logicNames[r.config.logic];}
+      paint();
+    }
+    function hint(){
+      const l=lesson();if(!l)return false;
+      const available=l.step.targets.find(i=>!api.round().marks.includes(i));
+      const t=available===undefined?l.step.targets[0]:available;
+      hintTile=t;inspecting=false;api.gestures.reset();
+      if(p.explain)display(t,lessonReason(model,l,t));else{clearProof();hintTile=t;paint();}
+      api.note((l.step.action==="mark"?"Try marking ":"Try placing a dog at ")+C.coord(t,model.n)+".");return true;
+    }
+    function startLesson(l,reset=false){
+      if(!reset && p.lesson && p.lesson.lessonId===l.id && !p.lesson.lessonComplete){p.last="lesson";api.open();return;}
+      const round=E.createRound(l.cfg,l.ref);round.placed=l.placed.slice();round.givenMarks=l.excluded.slice();
+      round.lessonId=l.id;round.lessonComplete=false;p.lesson=round;p.last="lesson";api.open();
+    }
+    function newFree(){
+      const c=E.settings({...p.config,lives:0,hints:-1,auto:false});
+      p.free=E.createRound(c,E.drawMap(bank,c,p.bags));p.last="free";api.open();
+    }
+    function replaceFree(){if(p.free && p.free.status==="playing")api.confirmFree(newFree);else newFree();}
+    function freeSame(){return p.free && p.free.status==="playing" && p.free.config.size===p.config.size && p.free.config.logic===p.config.logic;}
+    function home(){
+      $("lesson-progress").textContent=p.done.length+" / "+lessons.length+" completed";
+      $("topic-tabs").textContent="";$("lesson-list").textContent="";
+      for(const name of ["Basics","Combine clues","Deeper moves"]){
+        const b=document.createElement("button");b.textContent=name;b.setAttribute("aria-pressed",String(name===topic));
+        b.onclick=()=>{topic=name;p.topic=name;home();api.save();};$("topic-tabs").appendChild(b);
+      }
+      for(const l of lessons.filter(l=>l.group===topic)){
+        const b=document.createElement("button");b.className="lesson-option";b.dataset.lesson=l.id;
+        const title=document.createElement("strong"),action=document.createElement("small");
+        title.textContent=l.title;action.textContent=p.done.includes(l.id)?"Completed · Replay":l.step.action==="place"?"Find the dog":"Find a mark";
+        b.appendChild(title);b.appendChild(action);b.onclick=()=>startLesson(l);$("lesson-list").appendChild(b);
+      }
+      const existing=current();$("school-resume").hidden=!existing || existing.status!=="playing" || existing.lessonComplete;
+      if(!$("school-resume").hidden)$("school-resume-label").textContent=existing.lessonId?getLesson(existing.lessonId).title:existing.config.size+" × "+existing.config.size+" · Full board";
+      $("free-settings").textContent=p.config.size+" × "+p.config.size+" · "+E.logicNames[p.config.logic]+" · Unlimited tries";
+      $("free-start").textContent=freeSame()?"Continue full board":"Practise a full board";$("free-new").hidden=!freeSame();
+      $("free-size").value=String(p.config.size);$("free-logic").value=p.config.logic;
+      $("school-explain").setAttribute("aria-checked",String(p.explain));
+    }
+    for(let n=5;n<=10;n++)$("free-size").add(new Option(n+" × "+n,String(n)));
+    Object.entries(E.logicNames).forEach(([value,label])=>$("free-logic").add(new Option(label,value)));
+    $("free-size").onchange=()=>{p.config.size=Number($("free-size").value);home();api.save();};
+    $("free-logic").onchange=()=>{p.config.logic=$("free-logic").value;home();api.save();};
+    $("free-config").onclick=()=>{const show=$("free-options").hidden;$("free-options").hidden=!show;$("free-config").setAttribute("aria-expanded",String(show));};
+    $("free-start").onclick=()=>{if(freeSame()){p.last="free";api.open();}else replaceFree();};$("free-new").onclick=replaceFree;
+    $("school-resume").onclick=api.open;
+    $("school-explain").onclick=()=>setExplain(!p.explain);$("auto-explain").onclick=()=>{api.gestures.reset();setExplain(!p.explain);api.note(p.explain?"Reasons will appear after your moves.":"Automatic explanations off.");};
+    $("inspect").onclick=()=>{api.gestures.reset();inspecting=!inspecting;clearProof();paint();api.note(inspecting?"Choose a tile to see its reasoning. This will not mark it.":"");};
+    $("close-proof").onclick=()=>{inspecting=false;clearProof();};
+    $("all-lessons").onclick=api.home;$("retry-lesson").onclick=()=>startLesson(lesson(),true);
+    $("next-lesson").onclick=()=>{const next=lessons[lessons.indexOf(lesson())+1];if(next)startLesson(next,true);else api.home();};
+    return {home,prepare,board,before,after,intercept,place,hint,current,newFree,lesson,resetInspect,letters:()=>p.letters,toggleLetters:()=>{p.letters=!p.letters;return p.letters;}};
+  }
+  globalThis.DogDokuPractice={create,prompt,lessonReason};
+})();

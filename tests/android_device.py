@@ -60,6 +60,19 @@ def double_tap(label):
     instrument("-e", "action", "double", "-e", "x", str(x), "-e", "y", str(y))
 
 
+def bring_into_view(label, direction):
+    """Short phones may need a swipe between the board and its practice tools."""
+    for _ in range(4):
+        if any(label.casefold() in name.casefold() for name, _ in ui()):
+            return
+        width, height = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size").decode())[-1])
+        start, end = (.78, .38) if direction == "down" else (.38, .78)
+        adb("shell", "input", "swipe", str(width//2), str(int(height*start)),
+            str(width//2), str(int(height*end)), "300")
+        time.sleep(.2)
+    visible(label)
+
+
 def launch():
     adb("shell", "am", "start", "-W", "-n", ACTIVITY)
 
@@ -101,6 +114,13 @@ if __name__ == "__main__":
     tap("A1, habitat")
     visible("A1 ruled out")
     adb("shell", "am", "force-stop", PACKAGE)
+    # Also exercise the save written by the immediately preceding Dog Doku build.
+    previous = Path(sys.argv[1]).with_name("DogDoku-1.1.0.apk")
+    assert b"Success" in adb("install", "-r", str(previous))
+    launch()
+    tap("Continue puzzle")
+    visible("A1, colour A, marked")
+    adb("shell", "am", "force-stop", PACKAGE)
     result = adb("install", "-r", sys.argv[1])
     assert b"Success" in result, result
     launch()
@@ -125,4 +145,19 @@ if __name__ == "__main__":
     visible("Out of tries")
     tap("Retry puzzle")
     visible("0/9")
-    print("Passed signed upgrade, saved-game migration, single-tap marking, double-tap dog placement and offline process-death recovery.")
+    tap("Back to puzzle setup")
+    tap("Practice")
+    tap("One per row")
+    # This lesson always starts with a dog on D1 and accepts any other tile in row 1.
+    bring_into_view("Why this tile?", "down")
+    tap("Why this tile?")
+    bring_into_view("A1, colour A, open", "up")
+    tap("A1, colour A, open")
+    visible("One dog per row")
+    bring_into_view("A1, colour A, open", "up")
+    tap("A1, colour A, open")
+    bring_into_view("Lesson complete", "up")
+    visible("Lesson complete")
+    tap("All lessons")
+    visible("1 / 13 completed")
+    print("Passed signed upgrades, saved-game migration, marking, double-tap placement, offline relaunch and an optional explanation without changing the board.")
