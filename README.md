@@ -2,11 +2,13 @@
 
 An offline Android puzzle game with colourful rounded tiles and an original floppy-eared pup. Your first game can be any size or difficulty.
 
-**[Download Dog Doku for Android](https://github.com/RapidRiseAi/meowdoku-game-rebuild/raw/refs/heads/main/downloads/DogDoku-1.3.0.apk)**
+**[Download Dog Doku for Android](https://github.com/RapidRiseAi/meowdoku-game-rebuild/raw/refs/heads/main/downloads/DogDoku-1.4.0.apk)**
 
 Open the signed APK on a phone running Android 8.0 or later. If Android asks, allow installation from the browser or file manager that opened it. Choose **Update** if an earlier Dog Doku or Veldwatch test build is installed. This version uses the same Android package and signer and imports your active puzzle, settings, marks, elapsed time and remaining allowances. A fresh installation starts at puzzle setup.
 
 ## Play
+
+Use the bottom navigation to switch between **Play**, **Practice** and **Stats**. Play opens with **Continue puzzle** when a board is in progress. Tap **New puzzle** to choose another. The current board stays saved until you confirm its replacement.
 
 Find exactly one dog per colour, per row and per column. Dogs cannot touch, including diagonally.
 
@@ -20,19 +22,21 @@ Find exactly one dog per colour, per row and per column. Dogs cannot touch, incl
 | Letters | Labels every tile with its colour group. Useful when two colours look similar. |
 | Keyboard | Tab to a tile, use Space to mark, or press D to place a dog. |
 
+Manual marks, automatic exclusions and starting exclusions in lessons all use the same X. **Undo mark** reverses your own pencil marks.
+
 The board saves locally after each move. Return to setup to continue it later or build a fresh puzzle. The timer pauses while you read the rules, change settings or leave the app.
 
 ## Practice
 
-Open **Practice → Basics → One per row** for a first lesson. A dog is already on the board. Mark any other tile in its row to finish. All 13 short lessons are available from the start. They cover rows, columns, colours, touching corners, the last open tile, intersecting groups, shared exclusions, reserved pairs and triples, and following an assumption to a contradiction.
+Open **Practice → Short lessons → Basics → One per row** for a first lesson. A dog is already on the board. Mark any other tile in its row to finish. All 13 short lessons are available from the start. They cover rows, columns, colours, touching corners, the last open tile, intersecting groups, shared exclusions, reserved pairs and triples, and following an assumption to a contradiction.
 
 For a reason on demand, tap **Why this tile?** and then any tile. Read the explanation, see which tiles it refers to, and expand **See the steps** when a deduction has multiple parts. Inspecting leaves the board untouched. Switch on **Explain moves** to see the reasoning after each tap. The switch starts off. Lessons wait for you to replay, choose another or go back.
 
-**Practise a full board** opens an untimed puzzle with unlimited tries and hints. Choose its size and deduction difficulty separately. Your regular puzzle, full practice board and latest short lesson each save on this device.
+**Practice → Free practice → Practise a full board** opens an untimed puzzle with unlimited tries and hints. Choose its size and deduction difficulty separately. Your regular puzzle, full practice board and latest short lesson each save on this device.
 
 ## Levels
 
-Open **Practice → Levels** or **Play → Levels** for the same eleven fixed boards. Each stage saves independently. Start with the warm-up, jump ahead, or replay a completed level. The path is untimed by default. The clock selector also offers three paces and a personal time limit for a new attempt.
+Open **Practice → Levels** or **Play → Levels** for the same eleven fixed boards. The main button starts the next level or resumes your current one. Expand a chapter to pick a specific level. Each stage saves independently. Start with the warm-up, jump ahead, or replay a completed level. The path is untimed by default. The clock selector also offers three paces and a personal time limit for a new attempt.
 
 | Levels | New deduction |
 | --- | --- |
@@ -48,7 +52,7 @@ Every stage has exactly one solution. Tests solve it with the advertised techniq
 
 ## Choose the difficulty
 
-Pick a preset, or change the grid, deduction difficulty, mistake allowance, hints and automatic marks separately.
+Pick a preset, or open **Customise puzzle** to change the grid, deduction difficulty, mistake allowance, hints and automatic marks separately.
 
 | Preset | Grid | Deduction | Mistakes | Hints | Auto marks |
 | --- | --- | --- | --- | --- | --- |
@@ -64,7 +68,7 @@ For a custom game, pick a numbered board or shuffle. Each grid size and deductio
 
 Choose **Untimed** or **Countdown**. Relaxed, Brisk and Sprint adjust to the size and logic of the puzzle. Custom accepts 1 to 120 minutes. For example, a 5 × 5 Direct board offers 8, 4 or 2 minutes. At zero the attempt ends and you can retry the same board with the same limit. The clock counts only active play. It pauses on the setup, Stats and help screens, when the app loses focus, when the phone locks, and between sessions.
 
-**Stats** shows games played, wins, placement accuracy, mistakes, mistake-free wins and active time. Filter Play by difficulty or clock. The breakdown lists attempts, wins, mistakes, active time and fastest win by difficulty and by board within its grid size and deduction tier. Rotations share the same board record. **Stats → Levels** breaks down the guided path by chapter and named level, including active time per level and timed attempts. Each newly started game or retry is one attempt. Returning to a saved board continues its existing attempt. Replacing an unfinished game keeps the time and moves already spent on it. Accuracy uses correct dog placements divided by all dog guesses.
+**Stats** shows games played, wins, placement accuracy, mistakes, mistake-free wins and active time. Pick an activity, then open **Filters** to narrow Play by difficulty or clock. The breakdown lists attempts, wins, mistakes, active time and fastest win by difficulty and by board within its grid size and deduction tier. Rotations share the same board record. **Stats → Levels** breaks down the guided path by chapter and named level, including active time per level and timed attempts. Each newly started game or retry is one attempt. Returning to a saved board continues its existing attempt. Replacing an unfinished game keeps the time and moves already spent on it. Accuracy uses correct dog placements divided by all dog guesses.
 
 Full practice boards and short lessons have their own stats. Learning attempts do not affect Play accuracy. All totals stay on the device. An upgrade includes the saved boards and any elapsed time the previous build recorded. Earlier games that were already replaced have no stored history.
 

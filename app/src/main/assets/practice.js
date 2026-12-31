@@ -34,6 +34,14 @@
     p.bags=p.bags && typeof p.bags==="object"?p.bags:{};
     p.config=E.settings(p.config || api.normalConfig());
     let topic=["Basics","Combine clues","Deeper moves"].includes(p.topic)?p.topic:"Basics";
+    let panel="",openedChapter=null;
+    function practicePanel(name){
+      panel=name;
+      $("short-panel").hidden=name!=="lessons";$("lessons-toggle").setAttribute("aria-expanded",String(name==="lessons"));
+      $("free-panel").hidden=name!=="free";$("free-toggle").setAttribute("aria-expanded",String(name==="free"));
+    }
+    $("lessons-toggle").onclick=()=>practicePanel(panel==="lessons"?"":"lessons");
+    $("free-toggle").onclick=()=>practicePanel(panel==="free"?"":"free");
     let model=null,readProof=null,cacheKey="",inspecting=false,selected=null,related=[],hintTile=null,ignoreTile=null,courseHint=null;
     const lesson=()=>api.round() && getLesson(api.round().lessonId);
     const stage=()=>api.round() && course.get(api.round().courseId);
@@ -118,7 +126,7 @@
       if(l){
         $("game-title").textContent=l.title;$("game-subtitle").textContent=l.group+" · Short lesson";
         $("lesson-task-title").textContent=r.lessonComplete?"Lesson complete":"Your move";
-        $("lesson-prompt").textContent=r.lessonComplete?(l.step.action==="mark"?"You found a tile that can be crossed out.":"You found the forced dog."):prompt(model,l)+(l.excluded.length?" Dots are tiles already ruled out.":"");
+        $("lesson-prompt").textContent=r.lessonComplete?(l.step.action==="mark"?"You found a tile that can be crossed out.":"You found the forced dog."):prompt(model,l)+(l.excluded.length?" Starting crosses show tiles already ruled out.":"");
         $("lesson-follow").hidden=!r.lessonComplete;
         $("next-lesson").textContent=lessons.indexOf(l)===lessons.length-1?"Back to practice":"Next lesson";
         $("hint-count").textContent="∞";$("hint-tool").disabled=!!r.lessonComplete || !l.step.targets.length;
@@ -147,6 +155,7 @@
       api.note((l.step.action==="mark"?"Try marking ":"Try placing a dog at ")+C.coord(t,model.n)+".");return true;
     }
     function startLesson(l,reset=false){
+      practicePanel("lessons");topic=l.group;p.topic=l.group;
       if(!reset && p.lesson && p.lesson.lessonId===l.id && !p.lesson.lessonComplete){p.last="lesson";api.open();return;}
       api.archive("lesson",p.lesson);
       const round=E.createRound(l.cfg,l.ref);round.placed=l.placed.slice();round.givenMarks=l.excluded.slice();
@@ -160,6 +169,7 @@
     function replaceFree(){if(p.free && p.free.status==="playing")api.confirmFree(newFree);else newFree();}
     function freeSame(){return p.free && p.free.status==="playing" && p.free.config.size===p.config.size && p.free.config.logic===p.config.logic;}
     function startLevel(level,retry=false){
+      openedChapter=level.chapter;
       const previous=p.levels[level.id];
       if(!previous || previous.status!=="playing" || retry){
         api.archive("levels",previous);
@@ -177,10 +187,27 @@
       $("course-pace").value=p.levelClock.enabled?p.levelClock.pace:"untimed";
       $("course-custom").hidden=$("course-pace").value!=="custom";
       $("course-minutes").value=String(p.levelClock.minutes);
-      const list=$("course-list");list.textContent="";let chapter="";
+      const recent=course.get(p.activeLevel);
+      const levelToPlay=recent && p.levels[recent.id] && p.levels[recent.id].status==="playing"?recent:
+        stages.find(s=>!p.completedLevels.includes(s.id)) || stages[0];
+      const saved=p.levels[levelToPlay.id];
+      const verb=saved && saved.status==="playing"?"Resume":p.completedLevels.includes(levelToPlay.id)?"Replay":"Start";
+      $("course-next-label").textContent=verb+" "+course.label(levelToPlay).toLowerCase()+" · "+levelToPlay.title;
+      $("course-next").onclick=()=>startLevel(levelToPlay);
+      const list=$("course-list");list.textContent="";let chapter="",section;
       for(const level of stages){
         if(chapter!==level.chapter){
-          chapter=level.chapter;const heading=document.createElement("h2");heading.textContent=chapter;list.appendChild(heading);
+          chapter=level.chapter;
+          const members=stages.filter(s=>s.chapter===level.chapter);
+          section=document.createElement("details");section.className="chapter";section.dataset.chapter=chapter;
+          section.open=(openedChapter===null?levelToPlay.chapter:openedChapter)===chapter;
+          const heading=document.createElement("summary"),name=document.createElement("strong"),count=document.createElement("small");
+          name.textContent=chapter;count.textContent=members.filter(s=>p.completedLevels.includes(s.id)).length+" / "+members.length;
+          heading.appendChild(name);heading.appendChild(count);section.appendChild(heading);list.appendChild(section);
+          heading.onclick=e=>{
+            e.preventDefault();const target=heading.parentElement;openedChapter=target.open?"":target.dataset.chapter;
+            for(const item of list.children)item.open=item.dataset.chapter===openedChapter;
+          };
         }
         const button=document.createElement("button"),number=document.createElement("b"),copy=document.createElement("span"),title=document.createElement("strong"),skill=document.createElement("small"),status=document.createElement("small");
         const r=p.levels[level.id],open=r && r.status==="playing",done=p.completedLevels.includes(level.id);
@@ -190,7 +217,7 @@
         if(clock && clock.limitMs)skill.textContent+=" · "+progress.clockFace(clock.limitMs-(open?r.ms:0),true)+(open?" left":"");
         status.textContent=open?"Resume":done?"Replay":r?"Retry":"Start";
         copy.appendChild(title);copy.appendChild(skill);button.appendChild(number);button.appendChild(copy);button.appendChild(status);
-        button.onclick=()=>startLevel(level);list.appendChild(button);
+        button.onclick=()=>startLevel(level);section.appendChild(button);
       }
     }
     $("course-pace").onchange=()=>{
@@ -204,8 +231,8 @@
       levelMenu();api.save();
     };
     function home(){
-      $("practice-levels-summary").textContent=p.completedLevels.length+" / "+course.stages.length+" complete · Guided puzzle path";
-      $("lesson-progress").textContent=p.done.length+" / "+lessons.length+" completed";
+      $("practice-levels-summary").textContent=p.completedLevels.length?p.completedLevels.length+" of "+course.stages.length+" complete · Guided puzzle path":"Guided puzzle path · "+course.stages.length+" levels";
+      $("lesson-progress").textContent=p.done.length?p.done.length+" / "+lessons.length+" completed":lessons.length+" single-move exercises";
       $("topic-tabs").textContent="";$("lesson-list").textContent="";
       for(const name of ["Basics","Combine clues","Deeper moves"]){
         const b=document.createElement("button");b.textContent=name;b.setAttribute("aria-pressed",String(name===topic));
@@ -219,7 +246,6 @@
       }
       const existing=current();$("school-resume").hidden=!existing || existing.status!=="playing" || existing.lessonComplete;
       if(!$("school-resume").hidden)$("school-resume-label").textContent=existing.courseId?course.label(course.get(existing.courseId))+" · "+course.get(existing.courseId).title:existing.lessonId?getLesson(existing.lessonId).title:existing.config.size+" × "+existing.config.size+" · Full board";
-      $("free-settings").textContent=p.config.size+" × "+p.config.size+" · "+E.logicNames[p.config.logic]+" · Unlimited tries";
       $("free-start").textContent=freeSame()?"Continue full board":"Practise a full board";$("free-new").hidden=!freeSame();
       $("free-size").value=String(p.config.size);$("free-logic").value=p.config.logic;
       $("school-explain").setAttribute("aria-checked",String(p.explain));
@@ -228,7 +254,6 @@
     Object.entries(E.logicNames).forEach(([value,label])=>$("free-logic").add(new Option(label,value)));
     $("free-size").onchange=()=>{p.config.size=Number($("free-size").value);home();api.save();};
     $("free-logic").onchange=()=>{p.config.logic=$("free-logic").value;home();api.save();};
-    $("free-config").onclick=()=>{const show=$("free-options").hidden;$("free-options").hidden=!show;$("free-config").setAttribute("aria-expanded",String(show));};
     $("free-start").onclick=()=>{if(freeSame()){p.last="free";api.open();}else replaceFree();};$("free-new").onclick=replaceFree;
     $("school-resume").onclick=api.open;
     $("school-explain").onclick=()=>setExplain(!p.explain);$("auto-explain").onclick=()=>{api.gestures.reset();setExplain(!p.explain);api.note(p.explain?"Reasons will appear after your moves.":"Automatic explanations off.");};
@@ -236,7 +261,7 @@
     $("close-proof").onclick=()=>{inspecting=false;clearProof();};
     $("all-lessons").onclick=api.home;$("retry-lesson").onclick=()=>startLesson(lesson(),true);
     $("next-lesson").onclick=()=>{const next=lessons[lessons.indexOf(lesson())+1];if(next)startLesson(next,true);else api.home();};
-    return {home,levelMenu,startLevel,prepare,board,before,after,intercept,place,hint,current,newFree,lesson,resetInspect,letters:()=>p.letters,toggleLetters:()=>{p.letters=!p.letters;return p.letters;}};
+    return {home,practicePanel,levelMenu,startLevel,prepare,board,before,after,intercept,place,hint,current,newFree,lesson,resetInspect,letters:()=>p.letters,toggleLetters:()=>{p.letters=!p.letters;return p.letters;}};
   }
   globalThis.DogDokuPractice={create,prompt,lessonReason};
 })();

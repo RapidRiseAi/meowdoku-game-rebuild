@@ -17,6 +17,12 @@
   const lines = body => svg('<g stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+body+'</g>');
   const icons = {
     steps:lines('<path d="M3 18h5v-5h5V8h7M16 4l4 4-4 4"/>'),
+    book:lines('<path d="M3 5c3.3-.8 6-.4 9 1.6C15 4.6 17.7 4.2 21 5v14c-3.1-.8-5.9-.3-9 1.6C9 18.7 6.1 18.2 3 19zM12 6.6v14"/>'),
+    grid:lines('<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>'),
+    stats:lines('<path d="M4 20h17M6 16v-4m6 4V5m6 11V9"/>'),
+    forward:lines('<path d="m9 5 7 7-7 7"/>'),
+    flag:lines('<path d="M5 21V4m0 1c4-4 9 4 14-1v9c-5 5-10-3-14 1"/>'),
+    target:lines('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>'),
     paw:svg('<g fill="currentColor"><ellipse cx="4.9" cy="9.1" rx="2.25" ry="3.05" transform="rotate(-25 4.9 9.1)"/><ellipse cx="9.8" cy="5.6" rx="2.15" ry="3.1" transform="rotate(-10 9.8 5.6)"/><ellipse cx="15.4" cy="5.9" rx="2.15" ry="3.1" transform="rotate(10 15.4 5.9)"/><ellipse cx="19.4" cy="10" rx="2.1" ry="3" transform="rotate(25 19.4 10)"/><path d="M5.4 17.6c.1-2 4-7.1 6.5-7.1 2.8 0 6.7 5 6.7 7.3 0 4-4.2 2.5-6.6 2.3-2.5.2-6.9 1.5-6.6-2.5z"/></g>'),
     help:lines('<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.7 2.7 0 0 1 5.2.8c0 1.8-2.7 2-2.7 4M12 16.8h.01"/>'),
     back:lines('<path d="M19 12H5m6-6-6 6 6 6"/>'),close:lines('<path d="m6.5 6.5 11 11m0-11-11 11"/>'),
@@ -45,7 +51,7 @@
   if (!data.practice || typeof data.practice!=="object" || Array.isArray(data.practice)) data.practice={};
   if(!data.practice.levels || typeof data.practice.levels!=="object" || Array.isArray(data.practice.levels))data.practice.levels={};
   let map, activeRound=null, mode="play", screen="setup", dialog=null, oldFocus=null, lastTick=null, foreground=true, pageShown=true;
-  let courseOrigin="practice";
+  let courseOrigin="practice", configuringNew=false;
   const learning=()=>screen==="game" && mode==="practice";
   function restore(r,stage=null) {
     if (!r || !r.config || !r.ref) return false;
@@ -146,9 +152,10 @@
     const b=document.createElement("button");b.textContent=label;b.dataset.value=String(value);
     b.onclick=()=>activate(value);$(group).appendChild(b);return b;
   }
-  Object.keys(E.presets).forEach((name,i)=>{
+  Object.keys(E.presets).forEach(name=>{
     const b=option("presets",name,name,v=>{data.config=E.settings(E.presets[v]);renderSetup();});
-    b.className="preset";b.innerHTML='<span class="level-paws" aria-hidden="true">'+icons.paw.repeat(i+1)+'</span>'+name;
+    b.className="preset";b.setAttribute("aria-label",name);
+    const size=document.createElement("small");size.textContent=E.presets[name].size+" × "+E.presets[name].size;b.appendChild(size);
   });
   function change(k,v){data.config[k]=v;renderSetup();}
   for(const [k,v] of Object.entries(E.logicNames))option("logic",v,k,value=>change("logic",value));
@@ -157,7 +164,14 @@
   $("smaller").onclick=()=>change("size",Math.max(5,data.config.size-1));
   $("larger").onclick=()=>change("size",Math.min(10,data.config.size+1));
   $("auto").onclick=()=>change("auto",!data.config.auto);
-  $("assist-toggle").onclick=()=>{const open=$("assists").hidden;$("assists").hidden=!open;$("assist-toggle").setAttribute("aria-expanded",String(open));};
+  function setCustomPanel(open){
+    $("play-settings").hidden=!open;$("settings-toggle").setAttribute("aria-expanded",String(open));
+  }
+  $("settings-toggle").onclick=()=>setCustomPanel($("play-settings").hidden);
+  $("settings-done").onclick=()=>{setCustomPanel(false);$("start").focus();window.scrollTo(0,0);};
+  $("new-game-toggle").onclick=()=>{
+    configuringNew=!configuringNew;setCustomPanel(false);renderSetup();window.scrollTo(0,0);
+  };
   $("level-pick").onchange=()=>{
     const value=$("level-pick").value;data.levelIndex=value==="shuffle"?null:Number(value);save();
   };
@@ -194,9 +208,6 @@
     $("custom").hidden=p!=="Custom";$("auto").setAttribute("aria-checked",String(c.auto));
     $("size-value").textContent=c.size+" × "+c.size;$("size-caption").textContent=c.size+" dogs to find";
     $("smaller").disabled=c.size===5;$("larger").disabled=c.size===10;$("logic-caption").textContent=descriptions[c.logic];
-    const lives=c.lives?c.lives+" mistake"+(c.lives===1?"":"s"):"Unlimited mistakes";
-    const hints=c.hints<0?"unlimited hints":c.hints===0?"no hints":c.hints+" hint"+(c.hints===1?"":"s");
-    $("assist-summary").textContent=lives+" · "+hints+" · auto "+(c.auto?"on":"off");
     const poolSize=bank[c.size][c.logic].length;
     const levelPick=$("level-pick");
     if(levelPick.options.length!==poolSize+1){
@@ -206,9 +217,18 @@
     if(data.levelIndex>=poolSize)data.levelIndex=null;
     levelPick.value=data.levelIndex===null?"shuffle":String(data.levelIndex);
     renderClockOptions();
-    const r=data.round;$("resume").hidden=!r || r.status!=="playing";
-    if(!$("resume").hidden)$("resume-summary").textContent=P.boardName(r.ref.index)+" · "+r.config.size+" × "+r.config.size+" · "+E.logicNames[r.config.logic]+" · "+
-      (r.clock && r.clock.limitMs?P.clockFace(r.clock.limitMs-r.ms,true)+" left":r.placed.length+"/"+r.config.size+" dogs");
+    const r=data.round,hasSaved=!!r && r.status==="playing",resumeFirst=hasSaved && !configuringNew;
+    $("play-heading").textContent=resumeFirst?"Your puzzle":"New puzzle";
+    $("new-game-options").hidden=resumeFirst;$("resume").hidden=!resumeFirst;$("start").hidden=resumeFirst;
+    $("new-game-toggle").hidden=!hasSaved;$("new-game-toggle").textContent=resumeFirst?"New puzzle":"Back to saved puzzle";
+    $("new-game-toggle").setAttribute("aria-expanded",String(!resumeFirst));
+    $("resume-summary").hidden=!resumeFirst;$("new-summary").hidden=resumeFirst;
+    const limit=P.clockFor(c,data.timeChoice).limitMs;
+    $("new-summary").textContent=p+" · "+c.size+" × "+c.size+" · "+(limit?limit/60000+" min":"Untimed");
+    if(resumeFirst)$("resume-summary").textContent=E.presetName(r.config)+" · "+P.boardName(r.ref.index)+" · "+r.placed.length+"/"+r.config.size+" dogs"+
+      (r.clock && r.clock.limitMs?" · "+P.clockFace(r.clock.limitMs-r.ms,true)+" left":"");
+    const completed=data.practice.completedLevels.length;
+    $("play-levels-summary").textContent=completed?completed+" of "+course.stages.length+" levels complete":"11 guided puzzles, from warm-up to expert";
     save();
   }
   function layoutBoard(){
@@ -246,9 +266,12 @@
       let state="",description="open";
       if(r.placed.includes(i)){state="dog";description="dog found";}
       else if(r.misses.includes(i)){state="miss";description="wrong guess";}
-      else if(r.givenMarks && r.givenMarks.includes(i)){state="dot";description="starting exclusion";}
-      else if(r.marks.includes(i)){state="cross";description="marked";}
-      else if(E.autoExcluded(map,r,i)){state="dot";description="automatically marked";}
+      else{
+        if(r.givenMarks && r.givenMarks.includes(i))description="starting exclusion";
+        else if(r.marks.includes(i))description="marked";
+        else if(E.autoExcluded(map,r,i))description="automatically marked";
+        if(description!=="open")state="cross";
+      }
       const token=cell.lastElementChild;
       if(token.dataset.state!==state){
         token.className="token "+state;token.dataset.state=state;token.textContent="";
@@ -338,7 +361,7 @@
     if(!activeRound){showHome(which);return;}
     const stage=course.get(activeRound.courseId);
     map=stage?course.map(stage):E.mapFrom(bank,activeRound.config,activeRound.ref);screen="game";
-    document.body.classList.add("in-game");document.body.classList.toggle("in-practice",learning());
+    document.body.classList.remove("at-hub");document.body.classList.add("in-game");document.body.classList.toggle("in-practice",learning());
     document.body.classList.toggle("in-lesson",!!activeRound.lessonId);
     document.body.classList.toggle("in-course",!!stage);
     $("back").hidden=false;$("back").setAttribute("aria-label",stage?"Back to levels":learning()?"Back to practice":"Back to puzzle setup");
@@ -352,10 +375,12 @@
   function showHome(which="play"){
     releaseTapLayout();
     if(which==="practice")courseOrigin="practice";
+    if(which==="play"){configuringNew=false;setCustomPanel(false);}
     sampleTime();lastTick=null;activeRound=null;mode=which;screen=which==="practice"?"school":which==="play"?"setup":which;
     taps.reset();pointer=null;lastPointer=null;document.body.classList.remove("in-game","in-practice","in-lesson","in-course");
+    document.body.classList.toggle("at-hub",screen!=="levels");
     $("back").hidden=screen!=="levels";$("game").hidden=true;$("mode-tabs").hidden=screen==="levels";
-    $("course-screen").hidden=screen!=="levels";if(screen==="levels")$("back").setAttribute("aria-label",courseOrigin==="play"?"Back to puzzle setup":"Back to practice");
+    $("course-screen").hidden=screen!=="levels";if(screen==="levels")$("back").setAttribute("aria-label",courseOrigin==="stats"?"Back to stats":courseOrigin==="play"?"Back to puzzle setup":"Back to practice");
     $("setup").hidden=screen!=="setup";$("school").hidden=screen!=="school";$("stats-screen").hidden=screen!=="stats";
     $("play-tab").setAttribute("aria-pressed",String(screen==="setup"));$("practice-tab").setAttribute("aria-pressed",String(screen==="school"));
     $("stats-tab").setAttribute("aria-pressed",String(screen==="stats"));
@@ -429,7 +454,15 @@
   $("labels-tool").onclick=()=>{taps.reset();const on=learning()?trainer.toggleLetters():(data.letters=!data.letters);renderGame();save();note(on?"Colour letters on.":"Colour letters off.");};
   $("help").onclick=()=>popup("help","How to play",'<ul><li>Find one dog in each colour.</li><li>Each row and each column holds one dog.</li><li>Dogs cannot touch, even at a corner.</li></ul><h3>Tap to play</h3><p>Tap a tile once to add or clear a mark. Double-tap the same tile to place a dog, even on a mark. On a keyboard, press D on a focused tile to place a dog.</p><p>On a Levels board, <strong>Hint</strong> explains a move you can make. In regular play it highlights a dog. <strong>Undo mark</strong> reverses a pencil mark. <strong>Letters</strong> labels each colour group.</p>',[["Got it",()=>{}]]);
   $("close-sheet").onclick=()=>close();$("veil").onclick=e=>{if(dialog!=="result" && e.target===$("veil"))close();};
-  window.dogDokuBack=()=>{if(dialog){close();return true;}if(screen==="game"){backFromBoard();return true;}if(screen==="levels"){showHome(courseOrigin);return true;}if(screen==="school" || screen==="stats"){showSetup();return true;}return false;};
+  window.dogDokuBack=()=>{
+    if(dialog){close();return true;}
+    if(screen==="game"){backFromBoard();return true;}
+    if(screen==="levels"){showHome(courseOrigin);return true;}
+    if(screen==="school" || screen==="stats"){showSetup();return true;}
+    if(!$("play-settings").hidden){setCustomPanel(false);$("settings-toggle").focus();return true;}
+    if(configuringNew){showSetup();$("resume").focus();return true;}
+    return false;
+  };
   document.addEventListener("keydown",e=>{
     if(e.key==="Escape" && window.dogDokuBack())e.preventDefault();
     if(e.key==="Tab" && dialog){
@@ -443,6 +476,10 @@
     home:showSchool,gestures:taps,save,note,archive,
     confirmFree:startNew=>popup("replace","Replace your practice board?","<p>A new full board will take the place of your saved practice puzzle.</p>",[["Start new board",startNew],["Keep current board",()=>{}]])
   });
-  const statsView=globalThis.DogDokuStats.create(data);
+  const statsView=globalThis.DogDokuStats.create(data,scope=>{
+    if(scope==="levels"){courseOrigin="stats";showLevels();}
+    else if(scope==="play")showSetup();
+    else{trainer.practicePanel(scope==="lesson"?"lessons":"free");showSchool();}
+  });
   renderSetup();
 })();
