@@ -26,6 +26,7 @@
   function create(api){
     const p=api.data,bank=globalThis.DOG_DOKU_BOARDS;
     const course=globalThis.DogDokuCourse,path=globalThis.DogDokuPath,progress=globalThis.DogDokuProgress;
+    p.layout=E.layout(p.layout);p.generated=Array.isArray(p.generated)?p.generated:[];
     p.levelClock=progress.clockSettings(p.levelClock);
     p.completedLevels=Array.from(new Set((Array.isArray(p.completedLevels)?p.completedLevels:[]).filter(id=>course.get(id))
       .concat(Object.values(p.levels).filter(r=>r.status==="won").map(r=>r.courseId))));
@@ -34,9 +35,9 @@
     p.bags=p.bags && typeof p.bags==="object"?p.bags:{};
     p.config=E.settings(p.config || api.normalConfig());
     let topic=["Basics","Combine clues","Deeper moves"].includes(p.topic)?p.topic:"Basics";
-    let panel="",openedChapter=null;
+    let panel="",openedChapter=null,makeRequest=0;
     function practicePanel(name){
-      panel=name;
+      makeRequest++;panel=name;
       $("short-panel").hidden=name!=="lessons";$("lessons-toggle").setAttribute("aria-expanded",String(name==="lessons"));
       $("free-panel").hidden=name!=="free";$("free-toggle").setAttribute("aria-expanded",String(name==="free"));
     }
@@ -134,7 +135,7 @@
       }else if(stage()){
         const level=stage();$("game-title").textContent=level.title;
         $("game-subtitle").textContent=course.label(level)+" · "+level.size+" × "+level.size+" · "+level.skill;
-      }else{$("game-title").textContent="Practice puzzle";$("game-subtitle").textContent=progress.boardName(r.ref.index)+" · "+r.config.size+" × "+r.config.size+" · "+E.logicNames[r.config.logic];}
+      }else{$("game-title").textContent="Practice puzzle";$("game-subtitle").textContent=progress.boardTitle(r.ref)+" · "+r.config.size+" × "+r.config.size+" · "+E.logicNames[r.config.logic];}
       paint();
     }
     function hint(){
@@ -161,15 +162,29 @@
       const round=E.createRound(l.cfg,l.ref);round.placed=l.placed.slice();round.givenMarks=l.excluded.slice();
       round.lessonId=l.id;round.lessonComplete=false;p.lesson=round;p.last="lesson";api.open();
     }
-    function newFree(){
-      const c=E.settings({...p.config,lives:0,hints:-1,auto:false});
+    async function newFree(){
+      if(p.freeSource==="fresh" && !api.schoolVisible()){practicePanel("free");api.home();}
+      const c=E.settings({...p.config,lives:0,hints:-1,auto:false}),prefs={...p.layout},request=++makeRequest;
+      let ref;
+      if(p.freeSource==="fresh"){
+        $("free-start").disabled=true;$("practice-count").textContent="Making a fresh puzzle…";
+        ref=await E.generateMap(bank,c,prefs,p.generated);
+        if(request!==makeRequest || !api.schoolVisible() || panel!=="free")return;
+        $("free-start").disabled=false;
+        if(!ref){$("practice-count").textContent="No fresh layout found. Try again or choose Shuffle boards.";return;}
+      }else ref=E.drawMap(bank,c,p.bags,Math.random,prefs);
+      if(!ref)return;
       api.archive("free",p.free);
-      p.free=E.createRound(c,E.drawMap(bank,c,p.bags));p.last="free";api.open();
+      p.free=E.createRound(c,ref);p.free.layout=prefs;p.last="free";api.open();
     }
     function replaceFree(){if(p.free && p.free.status==="playing")api.confirmFree(newFree);else newFree();}
-    function freeSame(){return p.free && p.free.status==="playing" && p.free.config.size===p.config.size && p.free.config.logic===p.config.logic;}
+    function freeSame(){
+      const r=p.free;
+      return r && r.status==="playing" && r.config.size===p.config.size && r.config.logic===p.config.logic &&
+        E.layout(r.layout).shape===p.layout.shape && E.layout(r.layout).free===p.layout.free && !!r.ref.variant===(p.freeSource==="fresh");
+    }
     function startLevel(level,retry=false){
-      openedChapter=level.chapter;
+      openedChapter=level.chapter;p.levelCollection=level.pack?"packs":"path";
       const previous=p.levels[level.id];
       if(!previous || previous.status!=="playing" || retry){
         api.archive("levels",previous);
@@ -181,14 +196,15 @@
       p.activeLevel=level.id;p.last="levels";api.open();
     }
     function levelMenu(){
-      const stages=course.stages,done=p.completedLevels.length;
+      const packs=p.levelCollection==="packs",stages=packs?course.extras:course.stages,done=stages.filter(s=>p.completedLevels.includes(s.id)).length;
+      $("path-tab").setAttribute("aria-pressed",String(!packs));$("packs-tab").setAttribute("aria-pressed",String(packs));
       $("course-progress-text").textContent=done+" of "+stages.length+" complete";
       $("course-progress").max=stages.length;$("course-progress").value=done;
       $("course-pace").value=p.levelClock.enabled?p.levelClock.pace:"untimed";
       $("course-custom").hidden=$("course-pace").value!=="custom";
       $("course-minutes").value=String(p.levelClock.minutes);
       const recent=course.get(p.activeLevel);
-      const levelToPlay=recent && p.levels[recent.id] && p.levels[recent.id].status==="playing"?recent:
+      const levelToPlay=recent && stages.includes(recent) && p.levels[recent.id] && p.levels[recent.id].status==="playing"?recent:
         stages.find(s=>!p.completedLevels.includes(s.id)) || stages[0];
       const saved=p.levels[levelToPlay.id];
       const verb=saved && saved.status==="playing"?"Resume":p.completedLevels.includes(levelToPlay.id)?"Replay":"Start";
@@ -220,6 +236,8 @@
         button.onclick=()=>startLevel(level);section.appendChild(button);
       }
     }
+    function selectCollection(which){p.levelCollection=which;openedChapter=null;levelMenu();api.save();}
+    $("path-tab").onclick=()=>selectCollection("path");$("packs-tab").onclick=()=>selectCollection("packs");
     $("course-pace").onchange=()=>{
       const pace=$("course-pace").value;p.levelClock.enabled=pace!=="untimed";
       if(p.levelClock.enabled)p.levelClock.pace=pace;
@@ -231,7 +249,7 @@
       levelMenu();api.save();
     };
     function home(){
-      $("practice-levels-summary").textContent=p.completedLevels.length?p.completedLevels.length+" of "+course.stages.length+" complete · Guided puzzle path":"Guided puzzle path · "+course.stages.length+" levels";
+      $("practice-levels-summary").textContent=p.completedLevels.length?p.completedLevels.length+" of "+course.all.length+" complete · Guided puzzle path":"Guided puzzle path · "+course.all.length+" levels";
       $("lesson-progress").textContent=p.done.length?p.done.length+" / "+lessons.length+" completed":lessons.length+" single-move exercises";
       $("topic-tabs").textContent="";$("lesson-list").textContent="";
       for(const name of ["Basics","Combine clues","Deeper moves"]){
@@ -247,13 +265,20 @@
       const existing=current();$("school-resume").hidden=!existing || existing.status!=="playing" || existing.lessonComplete;
       if(!$("school-resume").hidden)$("school-resume-label").textContent=existing.courseId?course.label(course.get(existing.courseId))+" · "+course.get(existing.courseId).title:existing.lessonId?getLesson(existing.lessonId).title:existing.config.size+" × "+existing.config.size+" · Full board";
       $("free-start").textContent=freeSame()?"Continue full board":"Practise a full board";$("free-new").hidden=!freeSame();
+      const choices=api.layoutOptions("practice",p.config,p.layout);
+      $("free-source").value=p.freeSource==="fresh"?"fresh":"shuffle";
+      $("practice-count").textContent=choices.length?choices.length+" matching boards. Free dogs have a one-tile colour.":"No matching boards. Adjust free dogs, layout or difficulty.";
+      $("free-start").disabled=!choices.length && !freeSame();
       $("free-size").value=String(p.config.size);$("free-logic").value=p.config.logic;
       $("school-explain").setAttribute("aria-checked",String(p.explain));
     }
-    for(let n=5;n<=10;n++)$("free-size").add(new Option(n+" × "+n,String(n)));
+    for(let n=5;n<=E.maxSize;n++)$("free-size").add(new Option(n+" × "+n,String(n)));
     Object.entries(E.logicNames).forEach(([value,label])=>$("free-logic").add(new Option(label,value)));
-    $("free-size").onchange=()=>{p.config.size=Number($("free-size").value);home();api.save();};
-    $("free-logic").onchange=()=>{p.config.logic=$("free-logic").value;home();api.save();};
+    $("practice-shape").onchange=()=>{makeRequest++;p.layout.shape=$("practice-shape").value;home();api.save();};
+    $("practice-free").onchange=()=>{makeRequest++;p.layout.free=Number($("practice-free").value);home();api.save();};
+    $("free-source").onchange=()=>{makeRequest++;p.freeSource=$("free-source").value;home();api.save();};
+    $("free-size").onchange=()=>{makeRequest++;p.config.size=Number($("free-size").value);home();api.save();};
+    $("free-logic").onchange=()=>{makeRequest++;p.config.logic=$("free-logic").value;home();api.save();};
     $("free-start").onclick=()=>{if(freeSame()){p.last="free";api.open();}else replaceFree();};$("free-new").onclick=replaceFree;
     $("school-resume").onclick=api.open;
     $("school-explain").onclick=()=>setExplain(!p.explain);$("auto-explain").onclick=()=>{api.gestures.reset();setExplain(!p.explain);api.note(p.explain?"Reasons will appear after your moves.":"Automatic explanations off.");};
@@ -261,7 +286,7 @@
     $("close-proof").onclick=()=>{inspecting=false;clearProof();};
     $("all-lessons").onclick=api.home;$("retry-lesson").onclick=()=>startLesson(lesson(),true);
     $("next-lesson").onclick=()=>{const next=lessons[lessons.indexOf(lesson())+1];if(next)startLesson(next,true);else api.home();};
-    return {home,practicePanel,levelMenu,startLevel,prepare,board,before,after,intercept,place,hint,current,newFree,lesson,resetInspect,letters:()=>p.letters,toggleLetters:()=>{p.letters=!p.letters;return p.letters;}};
+    return {home,practicePanel,cancelGeneration:()=>{makeRequest++;},levelMenu,startLevel,prepare,board,before,after,intercept,place,hint,current,newFree,lesson,resetInspect,letters:()=>p.letters,toggleLetters:()=>{p.letters=!p.letters;return p.letters;}};
   }
   globalThis.DogDokuPractice={create,prompt,lessonReason};
 })();

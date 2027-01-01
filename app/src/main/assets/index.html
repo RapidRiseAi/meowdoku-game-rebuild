@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Dog Doku</title>
   <link rel="stylesheet" href="style.css">
-  <script defer src="boards.js"></script><script defer src="engine.js"></script><script defer src="coach.js"></script><script defer src="lessons.js"></script><script defer src="path.js"></script><script defer src="course.js"></script><script defer src="practice.js"></script><script defer src="progress.js"></script><script defer src="stats.js"></script><script defer src="app.js"></script>
+  <script defer src="boards.js"></script><script defer src="layouts.js"></script><script defer src="palette.js"></script><script defer src="engine.js"></script><script defer src="coach.js"></script><script defer src="lessons.js"></script><script defer src="path.js"></script><script defer src="packs.js"></script><script defer src="course.js"></script><script defer src="practice.js"></script><script defer src="progress.js"></script><script defer src="stats.js"></script><script defer src="app.js"></script>
 </head>
 <body class="at-hub">
   <div class="shell">
@@ -31,7 +31,8 @@
       <button class="hub-link new-choice" id="new-game-toggle" aria-controls="new-game-options" aria-expanded="false" hidden>New puzzle</button>
       <section id="new-game-options" class="setup-block">
         <div class="section-heading"><h2>Difficulty</h2><span id="custom" hidden>Custom</span></div>
-        <div class="presets" id="presets" role="group" aria-label="Difficulty presets"></div>
+        <div class="presets" id="presets" role="group" aria-label="Difficulty presets" aria-describedby="preset-summary"></div>
+        <p class="caption" id="preset-summary"></p>
         <section class="clock-setup">
           <div class="clock-heading"><h3><span data-icon="clock"></span>Clock</h3><div class="segments" id="clock-mode" role="group" aria-label="Puzzle clock"><button data-value="off">Untimed</button><button data-value="on">Countdown</button></div></div>
           <div id="clock-options" hidden>
@@ -41,14 +42,20 @@
           </div>
         </section>
         <div class="disclosure-wrap">
-          <button class="hub-row" id="settings-toggle" aria-expanded="false" aria-controls="play-settings"><span class="hub-icon lavender" data-icon="sliders"></span><span class="row-copy"><strong>Customise puzzle</strong><small>Grid, board, hints and mistakes</small></span><span class="chevron" data-icon="down"></span></button>
+          <button class="hub-row" id="settings-toggle" aria-expanded="false" aria-controls="play-settings"><span class="hub-icon lavender" data-icon="sliders"></span><span class="row-copy"><strong>Customise puzzle</strong><small>Grid, symmetry, free dogs and hints</small></span><span class="chevron" data-icon="down"></span></button>
           <div id="play-settings" class="disclosure-content" hidden>
             <div class="setting size-setting">
               <div><h3>Grid size</h3><small id="size-caption"></small></div>
               <div class="stepper"><button id="smaller" aria-label="Smaller grid">−</button><output id="size-value"></output><button id="larger" aria-label="Larger grid">+</button></div>
             </div>
             <div class="setting"><h3>Deduction difficulty</h3><div class="segments" id="logic" role="group" aria-label="Deduction difficulty"></div><p id="logic-caption" class="caption"></p></div>
-            <div class="setting level-setting"><label for="level-pick">Board</label><select id="level-pick"><option value="shuffle">Shuffle boards</option></select></div>
+            <div class="layout-settings">
+              <label>Layout<select id="play-shape"></select></label>
+              <label>Free dogs<select id="play-free"></select></label>
+            </div>
+            <p class="caption">A free dog is a colour that covers just one tile.</p>
+            <div class="setting level-setting"><label for="level-pick">Board</label><select id="level-pick"></select></div>
+            <p id="board-count" class="caption"></p>
             <div id="assists" class="assist-list">
               <div><h3>Mistake limit</h3><div class="segments" id="lives" role="group" aria-label="Mistake limit"></div></div>
               <div><h3>Hints per puzzle</h3><div class="segments" id="hints" role="group" aria-label="Hints per puzzle"></div></div>
@@ -58,6 +65,7 @@
           </div>
         </div>
       </section>
+      <p id="setup-message" class="notice" role="status" hidden></p>
       <button class="hub-row path-row" id="play-levels"><span class="hub-icon mint" data-icon="steps"></span><span class="row-copy"><strong>Levels</strong><small id="play-levels-summary">11 guided puzzles, from warm-up to expert</small></span><span class="link-arrow" data-icon="forward"></span></button>
     </main>
     <main id="school" hidden>
@@ -72,7 +80,9 @@
         <div class="disclosure-wrap">
           <button class="hub-row" id="free-toggle" aria-expanded="false" aria-controls="free-panel"><span class="hub-icon blue" data-icon="grid"></span><span class="row-copy"><strong>Free practice</strong><small>Full board with unlimited tries and hints</small></span><span class="chevron" data-icon="down"></span></button>
           <section id="free-panel" class="disclosure-content" hidden>
-            <div id="free-options"><label>Grid size<select id="free-size"></select></label><label>Difficulty<select id="free-logic"></select></label></div>
+            <div id="free-options"><label>Grid size<select id="free-size"></select></label><label>Difficulty<select id="free-logic"></select></label><label>Layout<select id="practice-shape"></select></label><label>Free dogs<select id="practice-free"></select></label></div>
+            <label class="free-source">Board<select id="free-source"><option value="shuffle">Shuffle boards</option><option value="fresh">Generate a fresh layout</option></select></label>
+            <p id="practice-count" class="caption" role="status"></p>
             <button class="primary" id="free-start">Practise a full board</button><button class="hub-link" id="free-new" hidden>Start a different board</button>
           </section>
         </div>
@@ -80,6 +90,7 @@
       <button class="switch-row coach-switch" id="school-explain" role="switch" aria-checked="false"><span><strong>Explain my moves</strong><small>Show the reason after each move.</small></span><span class="switch"></span></button>
     </main>
     <main id="course-screen" hidden>
+      <div class="course-switch segments" role="group" aria-label="Level collection"><button id="path-tab" aria-pressed="true">Learning path</button><button id="packs-tab" aria-pressed="false">Skill packs</button></div>
       <section class="course-hero">
         <div class="course-hero-top"><span class="course-badge" data-icon="steps" aria-hidden="true"></span><div><h1>Levels</h1><small id="course-progress-text"></small></div></div>
         <progress id="course-progress" aria-label="Level progress"></progress>
@@ -96,7 +107,7 @@
         <button id="stat-filter-toggle" aria-controls="stat-filters" aria-expanded="false"><span data-icon="sliders"></span><span id="stat-filter-name">Filters</span></button>
       </div>
       <div id="stat-filters" class="stat-filters" hidden>
-        <label>Difficulty<select id="stat-difficulty"><option value="all">All difficulties</option><option>Easy</option><option>Medium</option><option>Expert</option><option>Custom</option></select></label>
+        <label>Difficulty<select id="stat-difficulty"><option value="all">All difficulties</option><option>Easy</option><option>Medium</option><option>Medium+</option><option>Tricky</option><option>Expert</option><option>Custom</option></select></label>
         <label>Clock<select id="stat-pace"><option value="all">All clocks</option><option value="untimed">Untimed</option><option value="timed">All countdowns</option><option value="relaxed">Relaxed</option><option value="brisk">Brisk</option><option value="sprint">Sprint</option><option value="custom">Custom timer</option></select></label>
       </div>
       <div class="stat-cards" id="stat-cards">
@@ -120,9 +131,10 @@
       <p class="course-focus" id="course-focus" hidden></p>
       <div class="status-strip">
         <div class="status-chip dogs"><span data-icon="paw"></span><span><b id="found"></b> dogs</span></div>
+        <button id="zoom-board" class="zoom-board" aria-pressed="false" hidden>Enlarge board</button>
         <div class="status-chip lives"><span data-icon="heart"></span><span id="remaining"></span></div>
       </div>
-      <div id="board-frame" class="board-frame"><div class="axis-top" id="axis-top" aria-hidden="true"></div><div class="axis-side" id="axis-side" aria-hidden="true"></div><div id="board" role="group" aria-label="Dog puzzle board"></div></div>
+      <div id="board-viewport"><div id="board-frame" class="board-frame"><div class="axis-top" id="axis-top" aria-hidden="true"></div><div class="axis-side" id="axis-side" aria-hidden="true"></div><div id="board" role="group" aria-label="Dog puzzle board"></div></div></div>
       <p class="gesture-guide"><span data-icon="tap"></span><span><b>Tap</b> to mark <i></i> <b>Double-tap</b> for a dog</span></p>
       <section id="coach-tools" class="coach-tools" hidden>
         <div class="coach-actions"><button id="inspect" aria-pressed="false">Why this tile?</button><button id="auto-explain" role="switch" aria-checked="false">Explain moves <span class="switch"></span></button></div>

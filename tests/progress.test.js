@@ -7,7 +7,7 @@ const fresh=()=>({history:{},round:null,practice:{free:null,lesson:null}});
 const game=(index=0,config=E.presets.Easy)=>E.createRound(config,{index,orientation:0});
 
 test("countdowns cover every puzzle size, accept a personal limit and round up the time remaining",()=>{
-  for(let size=5;size<=10;size++)for(const logic of Object.keys(E.logicNames)){
+  for(let size=5;size<=E.maxSize;size++)for(const logic of Object.keys(E.logicNames)){
     const times=Object.keys(P.paces).map(pace=>P.clockFor({size,logic},P.clockSettings({enabled:true,pace,minutes:17})).limitMs);
     assert.ok(times[0]>times[1] && times[1]>times[2] && times[2]>=60000);
     assert.equal(times[3],17*60000);

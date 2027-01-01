@@ -7,10 +7,12 @@
   const bank = globalThis.DOG_DOKU_BOARDS;
   const taps = E.taps();
   const storeKey = "dogdoku.game.v2", oldKey = "veldwatch.survey.v1";
-  const colours = ["#37c4bb","#ff9978","#ffd067","#8fc8f5","#b193ee","#ff9fbe","#9ad674","#ffb45c","#79d9eb","#c7a4d8"];
+  const palettes=globalThis.DogDokuPalette, L=globalThis.DogDokuLayouts;
   const descriptions = {
     direct:"Find the only possible tile in a row, column or colour.",
     layered:"Combine clues from different groups to rule out tiles.",
+    chains:"Follow two or more rounds of linked exclusions. Each deduction opens up the next one.",
+    sets:"Reserve two or three rows, columns or colours for the same number of dogs.",
     deep:"Try a possible dog in your head and follow its consequences."
   };
   const svg = body => '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">'+body+'</svg>';
@@ -43,15 +45,16 @@
   if (!data || typeof data !== "object" || Array.isArray(data)) data = {};
   data.config = E.settings(data.config || E.presets.Easy);
   data.timeChoice = P.clockSettings(data.timeChoice);
-  data.levelIndex = Number.isInteger(data.levelIndex) && data.levelIndex>=0 && data.levelIndex<bank[data.config.size][data.config.logic].length ? data.levelIndex : null;
+  data.levelIndex=Number.isInteger(data.levelIndex) && data.levelIndex>=-1 && data.levelIndex<bank[data.config.size][data.config.logic].length?data.levelIndex:null;
+  data.layout=E.layout(data.layout);data.generated=Array.isArray(data.generated)?data.generated:[];
   const importingHistory=!data.history || typeof data.history!=="object" || Array.isArray(data.history);
   if(importingHistory)data.history={};
-  data.letters = data.letters === true;
+  data.letters=data.paletteVersion===2?data.letters!==false:true;data.paletteVersion=2;
   if (!data.bags || typeof data.bags !== "object" || Array.isArray(data.bags)) data.bags = {};
   if (!data.practice || typeof data.practice!=="object" || Array.isArray(data.practice)) data.practice={};
   if(!data.practice.levels || typeof data.practice.levels!=="object" || Array.isArray(data.practice.levels))data.practice.levels={};
   let map, activeRound=null, mode="play", screen="setup", dialog=null, oldFocus=null, lastTick=null, foreground=true, pageShown=true;
-  let courseOrigin="practice", configuringNew=false;
+  let courseOrigin="practice",configuringNew=false,makeRequest=0,enlarged=false;
   const learning=()=>screen==="game" && mode==="practice";
   function restore(r,stage=null) {
     if (!r || !r.config || !r.ref) return false;
@@ -61,6 +64,15 @@
       const fixed=course.config(stage);
       if(r.courseId!==stage.id || ref.index!==stage.number-1 || ref.orientation!==0 || !Object.keys(fixed).every(k=>c[k]===fixed[k]))return false;
     }else if(r.courseId || !bank[c.size][c.logic][ref.index])return false;
+    if(ref.variant!==undefined){
+      const t=ref.variant,n=c.size,source=bank[n][c.logic][ref.index];
+      if(stage || typeof t!=="string" || t.length!==n*n || !Array.from(t).every(ch=>ch>="A" && ch<letter(n)) ||
+        new Set(t).size!==n || !L.connected(t,n,new Set(t)))return false;
+      const checked=L.inspect(t,n);
+      if(!checked || checked.tier!==c.logic || checked.shape!==source[2] || checked.singles!==source[3])return false;
+      const dogs=Array.from(source[1],(_,r)=>t[r*n+L.column(source[1],r)]);
+      if(new Set(dogs).size!==n)return false;
+    }
     const m=stage?course.map(stage):E.mapFrom(bank,c,ref);
     const cell=i=>Number.isInteger(i) && i>=0 && i<m.cells.length;
     if (!["placed","marks","misses"].every(k=>Array.isArray(r[k]) && r[k].every(cell) && new Set(r[k]).size===r[k].length)) return false;
@@ -160,10 +172,28 @@
   function change(k,v){data.config[k]=v;renderSetup();}
   for(const [k,v] of Object.entries(E.logicNames))option("logic",v,k,value=>change("logic",value));
   for(const v of [1,3,5,0])option("lives",v?String(v):"Unlimited",v,value=>change("lives",value));
-  for(const v of [0,1,3,-1])option("hints",v<0?"Unlimited":String(v),v,value=>change("hints",value));
+  for(const v of [0,1,2,3,-1])option("hints",v<0?"Unlimited":String(v),v,value=>change("hints",value));
   $("smaller").onclick=()=>change("size",Math.max(5,data.config.size-1));
-  $("larger").onclick=()=>change("size",Math.min(10,data.config.size+1));
+  $("larger").onclick=()=>change("size",Math.min(E.maxSize,data.config.size+1));
   $("auto").onclick=()=>change("auto",!data.config.auto);
+  function layoutOptions(prefix,c,prefs){
+    const shape=$(prefix+"-shape"),free=$(prefix+"-free"),all=E.matching(bank,c,{shape:prefs.shape,free:-1});
+    if(!shape.options.length)for(const [value,name] of Object.entries(E.shapes))shape.add(new Option(name,value));
+    shape.value=prefs.shape;
+    for(const option of shape.options)option.disabled=!E.matching(bank,c,{shape:option.value,free:-1}).length;
+    const counts=new Set(all.map(i=>bank[c.size][c.logic][i][3]));
+    free.options.length=0;
+    for(const [value,name] of [[-2,"At most 2"],[-1,"Any number"],...Array.from({length:c.size+1},(_,n)=>[n,"Exactly "+n])]){
+      if(value>3 && !counts.has(value) && value!==prefs.free)continue;
+      const opt=new Option(name,String(value));
+      opt.disabled=value>=0?!counts.has(value):value===-2 && ![...counts].some(n=>n<=2);free.add(opt);
+    }
+    free.value=String(prefs.free);
+    return E.matching(bank,c,prefs);
+  }
+  $("play-shape").onchange=()=>{data.layout.shape=$("play-shape").value;renderSetup();};
+  $("play-free").onchange=()=>{data.layout.free=Number($("play-free").value);renderSetup();};
+  function setupMessage(message){$("setup-message").hidden=!message;$("setup-message").textContent=message;}
   function setCustomPanel(open){
     $("play-settings").hidden=!open;$("settings-toggle").setAttribute("aria-expanded",String(open));
   }
@@ -173,7 +203,7 @@
     configuringNew=!configuringNew;setCustomPanel(false);renderSetup();window.scrollTo(0,0);
   };
   $("level-pick").onchange=()=>{
-    const value=$("level-pick").value;data.levelIndex=value==="shuffle"?null:Number(value);save();
+    const value=$("level-pick").value;data.levelIndex=value==="shuffle"?null:Number(value);renderSetup();
   };
   for(const b of $("clock-mode").children)b.onclick=()=>{data.timeChoice.enabled=b.dataset.value==="on";renderSetup();};
   for(const [pace,label] of Object.entries(P.paces)){
@@ -204,18 +234,23 @@
   function select(id,v){$(id).querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.value===String(v))));}
   function renderSetup(){
     const c=data.config,p=E.presetName(c);
+    const skill={direct:"Find single choices",layered:"Combine clues",chains:"Link several deductions",sets:"Reserve pairs or triples",deep:"Test possible placements"}[c.logic];
+    $("preset-summary").textContent=skill+" · "+(c.lives?c.lives+(c.lives===1?" try":" tries"):"Unlimited tries")+" · "+(c.hints<0?"Unlimited hints":c.hints+(c.hints===1?" hint":" hints"));
     select("presets",p);select("logic",c.logic);select("hints",c.hints);select("lives",c.lives);
     $("custom").hidden=p!=="Custom";$("auto").setAttribute("aria-checked",String(c.auto));
     $("size-value").textContent=c.size+" × "+c.size;$("size-caption").textContent=c.size+" dogs to find";
-    $("smaller").disabled=c.size===5;$("larger").disabled=c.size===10;$("logic-caption").textContent=descriptions[c.logic];
-    const poolSize=bank[c.size][c.logic].length;
-    const levelPick=$("level-pick");
-    if(levelPick.options.length!==poolSize+1){
-      levelPick.options.length=1;
-      for(let index=0;index<poolSize;index++)levelPick.add(new Option(P.boardName(index),String(index)));
-    }
-    if(data.levelIndex>=poolSize)data.levelIndex=null;
+    $("smaller").disabled=c.size===5;$("larger").disabled=c.size===E.maxSize;$("logic-caption").textContent=descriptions[c.logic];
+    const choices=layoutOptions("play",c,data.layout),levelPick=$("level-pick");
+    if(data.levelIndex>=0 && data.levelIndex!==null && !choices.includes(data.levelIndex))data.levelIndex=null;
+    levelPick.options.length=0;
+    levelPick.add(new Option("Shuffle boards","shuffle"));levelPick.add(new Option("Generate a fresh layout","-1"));
+    for(const index of choices)levelPick.add(new Option(P.boardName(index),String(index)));
     levelPick.value=data.levelIndex===null?"shuffle":String(data.levelIndex);
+    $("board-count").textContent=choices.length+" matching numbered board"+(choices.length===1?"":"s");
+    makeRequest++;$("start").disabled=!choices.length;
+    setupMessage(choices.length?"":c.logic==="direct" && data.layout.free===0?
+      "No boards match. Direct needs a one-tile colour to start. Choose at least one free dog or change the deduction.":
+      "No boards match. Change the layout, free dogs or deduction difficulty in Customise puzzle.");
     renderClockOptions();
     const r=data.round,hasSaved=!!r && r.status==="playing",resumeFirst=hasSaved && !configuringNew;
     $("play-heading").textContent=resumeFirst?"Your puzzle":"New puzzle";
@@ -225,34 +260,43 @@
     $("resume-summary").hidden=!resumeFirst;$("new-summary").hidden=resumeFirst;
     const limit=P.clockFor(c,data.timeChoice).limitMs;
     $("new-summary").textContent=p+" · "+c.size+" × "+c.size+" · "+(limit?limit/60000+" min":"Untimed");
-    if(resumeFirst)$("resume-summary").textContent=E.presetName(r.config)+" · "+P.boardName(r.ref.index)+" · "+r.placed.length+"/"+r.config.size+" dogs"+
+    if(resumeFirst)setupMessage("");
+    if(resumeFirst)$("resume-summary").textContent=E.presetName(r.config)+" · "+P.boardTitle(r.ref)+" · "+r.placed.length+"/"+r.config.size+" dogs"+
       (r.clock && r.clock.limitMs?" · "+P.clockFace(r.clock.limitMs-r.ms,true)+" left":"");
     const completed=data.practice.completedLevels.length;
-    $("play-levels-summary").textContent=completed?completed+" of "+course.stages.length+" levels complete":"11 guided puzzles, from warm-up to expert";
+    $("play-levels-summary").textContent=completed?completed+" of "+course.all.length+" levels complete":course.all.length+" guided puzzles and skill challenges";
     save();
   }
   function layoutBoard(){
     const board=$("board"),n=map.size;
     board.style.setProperty("--n",n);
-    board.style.setProperty("--gap",n>=9?"3px":"4px");
+    board.style.setProperty("--gap",n>10?"2px":n>=9?"3px":"4px");
     board.style.setProperty("--tile-radius",n>=9?"7px":n>=7?"9px":"12px");
     if(!CSS.supports("aspect-ratio","1"))board.style.height=board.getBoundingClientRect().width+"px";
   }
   window.addEventListener("resize",()=>{if(screen==="game")layoutBoard();});
   function buildBoard(){
     const board=$("board");board.textContent="";layoutBoard();
+    const mapping=palettes.assign(map.cells,map.size);
     map.cells.forEach((colour,i)=>{
       const cell=document.createElement("button");cell.className="tile";cell.dataset.cell=String(i);
-      cell.style.setProperty("--cell-colour",colours[colour]);cell.setAttribute("aria-keyshortcuts","D");
+      const swatch=palettes.swatches[mapping[colour]];cell.style.setProperty("--cell-colour",swatch.fill);cell.style.setProperty("--tile-ink",swatch.ink);cell.setAttribute("aria-keyshortcuts","D");
       const id=document.createElement("span"),token=document.createElement("span");
       id.className="region";id.textContent=letter(colour);id.setAttribute("aria-hidden","true");
       token.className="token";token.setAttribute("aria-hidden","true");cell.appendChild(id);cell.appendChild(token);
       board.appendChild(cell);
     });
   }
+  function zoomBoard(on){
+    enlarged=on;const viewport=$("board-viewport");
+    viewport.classList.toggle("enlarged",on);viewport.style.setProperty("--large-width",(map.size*47+27)+"px");
+    viewport.scrollLeft=0;$("zoom-board").setAttribute("aria-pressed",String(on));
+    $("zoom-board").textContent=on?"Fit board":"Enlarge board";layoutBoard();
+  }
+  $("zoom-board").onclick=()=>zoomBoard(!enlarged);
   function renderGame(){
     const r=activeRound,c=r.config;
-    $("game-title").textContent=E.presetName(c)+" puzzle";$("game-subtitle").textContent=P.boardName(r.ref.index)+" · "+c.size+" × "+c.size+" · "+E.logicNames[c.logic]+
+    $("game-title").textContent=E.presetName(c)+" puzzle";$("game-subtitle").textContent=P.boardTitle(r.ref)+" · "+c.size+" × "+c.size+" · "+E.logicNames[c.logic]+
       (r.clock && r.clock.limitMs?" · "+P.paces[r.clock.pace]:"");
     $("found").textContent=r.placed.length+"/"+c.size;
     const lives=c.lives-r.misses.length;
@@ -369,11 +413,11 @@
     $("course-focus").hidden=!stage;if(stage)$("course-focus").textContent=stage.focus;
     $("coach-tools").hidden=!learning();$("lesson-task").hidden=!activeRound.lessonId;
     taps.reset();pointer=null;lastPointer=null;
-    buildBoard();if(learning())trainer.prepare(map);renderGame();
+    buildBoard();$("zoom-board").hidden=map.size<10;zoomBoard(false);if(learning())trainer.prepare(map);renderGame();
     note(activeRound.hint?hintText(activeRound.hint):"");window.scrollTo(0,0);clockState();presentTimeout();
   }
   function showHome(which="play"){
-    releaseTapLayout();
+    makeRequest++;trainer.cancelGeneration();releaseTapLayout();
     if(which==="practice")courseOrigin="practice";
     if(which==="play"){configuringNew=false;setCustomPanel(false);}
     sampleTime();lastTick=null;activeRound=null;mode=which;screen=which==="practice"?"school":which==="play"?"setup":which;
@@ -390,13 +434,22 @@
   const showSetup=()=>showHome("play"),showSchool=()=>showHome("practice");
   const showLevels=()=>showHome("levels");
   function backFromBoard(){if(activeRound && activeRound.courseId)showLevels();else showHome(mode);}
-  function start(retry=false){
-    const previous=data.round,c=retry?previous.config:E.settings(data.config);
-    const ref=retry?previous.ref:data.levelIndex===null?E.drawMap(bank,c,data.bags):{index:data.levelIndex,orientation:0};
+  async function start(retry=false){
+    const previous=data.round,c=retry?previous.config:E.settings(data.config),prefs=retry?E.layout(previous.layout):{...data.layout};
+    let ref;
+    if(retry)ref=previous.ref;
+    else if(data.levelIndex===-1){
+      const request=++makeRequest;$("start").disabled=true;setupMessage("Making a fresh puzzle…");
+      ref=await E.generateMap(bank,c,prefs,data.generated);
+      if(request!==makeRequest || screen!=="setup")return;
+      $("start").disabled=false;
+      if(!ref){setupMessage("Couldn’t make a new layout with these settings. Try again, or choose Shuffle boards.");return;}
+    }else ref=data.levelIndex===null?E.drawMap(bank,c,data.bags,Math.random,prefs):{index:data.levelIndex,orientation:0};
+    if(!ref)return;
     const clock=retry?P.restoreClock(previous.clock):P.clockFor(c,data.timeChoice);
     archive("play",previous);
-    data.round=E.createRound(c,ref);data.round.clock=clock;
-    data.round.pickedLevel=retry?previous.pickedLevel===true:data.levelIndex!==null;
+    data.round=E.createRound(c,ref);data.round.clock=clock;data.round.layout=prefs;
+    data.round.pickedLevel=retry?previous.pickedLevel===true:data.levelIndex!==null && data.levelIndex>=0;
     showGame();
   }
   function popup(kind,title,html,actions){
@@ -416,9 +469,9 @@
   function showResult(){
     const r=activeRound,won=r.status==="won";
     if(r.courseId){
-      const stage=course.get(r.courseId),next=course.stages[stage.number];
-      const finishedPath=data.practice.completedLevels.length===course.stages.length;
-      const title=won?(finishedPath?"Path complete!":"Level complete!"):"Time’s up!";
+      const stage=course.get(r.courseId),collection=course.collection(stage),next=collection[collection.indexOf(stage)+1];
+      const finishedPath=collection.every(s=>data.practice.completedLevels.includes(s.id));
+      const title=won?(finishedPath?(stage.pack?"Packs complete!":"Path complete!"):"Level complete!"):"Time’s up!";
       const text=won?"You solved "+stage.title+".":course.label(stage)+" ended with "+r.placed.length+" of "+map.size+" dogs found.";
       const summary=P.duration(r.ms)+" active · "+r.misses.length+" mistake"+(r.misses.length===1?"":"s")+" · "+r.hintsUsed+" hint"+(r.hintsUsed===1?"":"s");
       const actions=won && next && !finishedPath?[["Next level",()=>trainer.startLevel(next)],["All levels",showLevels]]:
@@ -434,10 +487,12 @@
     const stats=r.misses.length+" mistake"+(r.misses.length===1?"":"s")+" · "+r.hintsUsed+" hint"+(r.hintsUsed===1?"":"s");
     const nextPuzzle=()=>{
       data.config=E.settings(r.config);
-      data.levelIndex=r.pickedLevel?(r.ref.index+1)%bank[r.config.size][r.config.logic].length:null;
+      data.layout=E.layout(r.layout);const choices=E.matching(bank,r.config,data.layout);
+      data.levelIndex=r.ref.variant?-1:r.pickedLevel && choices.length?choices[(choices.indexOf(r.ref.index)+1)%choices.length]:null;
       data.timeChoice.enabled=!!r.clock.limitMs;
       if(r.clock.limitMs)data.timeChoice.pace=r.clock.pace;
       if(r.clock.pace==="custom")data.timeChoice.minutes=r.clock.limitMs/60000;
+      if(data.levelIndex===-1)showSetup();
       start();
     };
     popup("result",won?"All pups found!":timedOut?"Time’s up!":"Out of tries","<p>"+text+"</p><p>"+stats+"</p>",
@@ -473,7 +528,7 @@
   });
   const trainer=globalThis.DogDokuPractice.create({
     data:data.practice,normalConfig:()=>data.config,round:()=>activeRound,open:()=>showGame("practice"),
-    home:showSchool,gestures:taps,save,note,archive,
+    home:showSchool,layoutOptions,schoolVisible:()=>screen==="school",gestures:taps,save,note,archive,
     confirmFree:startNew=>popup("replace","Replace your practice board?","<p>A new full board will take the place of your saved practice puzzle.</p>",[["Start new board",startNew],["Keep current board",()=>{}]])
   });
   const statsView=globalThis.DogDokuStats.create(data,scope=>{

@@ -73,5 +73,5 @@ test("per-tile deductions match every unique board both before and after placing
       boards++;
     }
   }
-  assert.equal(boards,216);
+  assert.equal(boards,Object.values(bank).flatMap(Object.values).reduce((sum,a)=>sum+a.length,0));
 });

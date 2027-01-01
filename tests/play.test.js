@@ -26,7 +26,7 @@ test("each size and difficulty can be completed in each orientation",()=>{
       }
     }
   }
-  assert.equal(played,1728);
+  assert.equal(played,8*Object.values(bank).flatMap(Object.values).reduce((sum,a)=>sum+a.length,0));
 });
 test("a single tap marks immediately, a later single tap clears it",()=>{
   const {map,round,gestures}=game();
@@ -85,7 +85,7 @@ test("limits, automatic marks and hints still follow the chosen settings",()=>{
   assert.equal(r2.hintsUsed,4);
 });
 test("new puzzles exhaust a size and difficulty pool before repeating",()=>{
-  const c=E.settings(E.presets.Medium),bags={},n=bank[c.size][c.logic].length;
+  const c=E.settings(E.presets.Medium),bags={},n=E.matching(bank,c,{free:-1}).length;
   const sequence=Array.from({length:2*n},()=>E.drawMap(bank,c,bags).index);
   assert.equal(new Set(sequence.slice(0,n)).size,n);
   assert.equal(new Set(sequence.slice(n)).size,n);

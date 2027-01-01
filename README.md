@@ -2,7 +2,7 @@
 
 An offline Android puzzle game with colourful rounded tiles and an original floppy-eared pup. Your first game can be any size or difficulty.
 
-**[Download Dog Doku for Android](https://github.com/RapidRiseAi/meowdoku-game-rebuild/raw/refs/heads/main/downloads/DogDoku-1.4.0.apk)**
+**[Download Dog Doku for Android](https://github.com/RapidRiseAi/meowdoku-game-rebuild/raw/refs/heads/main/downloads/DogDoku-1.5.0.apk)**
 
 Open the signed APK on a phone running Android 8.0 or later. If Android asks, allow installation from the browser or file manager that opened it. Choose **Update** if an earlier Dog Doku or Veldwatch test build is installed. This version uses the same Android package and signer and imports your active puzzle, settings, marks, elapsed time and remaining allowances. A fresh installation starts at puzzle setup.
 
@@ -36,7 +36,7 @@ For a reason on demand, tap **Why this tile?** and then any tile. Read the expla
 
 ## Levels
 
-Open **Practice → Levels** or **Play → Levels** for the same eleven fixed boards. The main button starts the next level or resumes your current one. Expand a chapter to pick a specific level. Each stage saves independently. Start with the warm-up, jump ahead, or replay a completed level. The path is untimed by default. The clock selector also offers three paces and a personal time limit for a new attempt.
+Open **Practice → Levels** or **Play → Levels**. **Learning path** holds eleven fixed teaching boards. **Skill packs** adds 36 graded levels across half-turn warm-ups, diagonal deductions, shared exclusions, reserved pairs, reserved triples and lookahead. The main button starts the next level or resumes your current one. Expand a chapter to pick a specific level. Each stage saves independently. Start with the warm-up, jump ahead, or replay a completed level. The path is untimed by default. The clock selector also offers three paces and a personal time limit for a new attempt.
 
 | Levels | New deduction |
 | --- | --- |
@@ -48,23 +48,31 @@ Open **Practice → Levels** or **Play → Levels** for the same eleven fixed bo
 
 **Hint** explains a specific mark or placement that advances the current position. **See the steps** opens the supporting deductions or branches. The player makes the move. Pencil marks are used as evidence only after their exclusions have been independently proved. **Why this tile?** also works on any tile.
 
-Every stage has exactly one solution. Tests solve it with the advertised techniques and check where a solver restricted to the earlier techniques gets stuck. The first warm-up takes one placement. The second takes three and needs the corner rule. The final board needs deeper reasoning in this model than any of the twelve standard 9 × 9 Expert boards.
+Every stage has exactly one solution. Tests solve it with the advertised techniques and check where a solver restricted to the earlier techniques gets stuck. The first warm-up takes one placement. The second takes three and needs the corner rule. The final board needs deeper reasoning in this model than any of the twelve original 9 × 9 Expert boards.
 
 ## Choose the difficulty
 
-Pick a preset, or open **Customise puzzle** to change the grid, deduction difficulty, mistake allowance, hints and automatic marks separately.
+Pick a preset, or open **Customise puzzle** to change the grid, deduction difficulty, symmetry, number of one-tile colours, mistake allowance, hints and automatic marks separately.
 
 | Preset | Grid | Deduction | Mistakes | Hints | Auto marks |
 | --- | --- | --- | --- | --- | --- |
 | Easy | 5 × 5 | Direct | 5 | 3 | On |
 | Medium | 7 × 7 | Layered | 3 | 1 | On |
+| Medium+ | 8 × 8 | Linked clues | 3 | 2 | On |
+| Tricky | 8 × 8 | Reserved sets | 3 | 2 | On |
 | Expert | 9 × 9 | Lookahead | 1 | 0 | Off |
 
-Sizes run from 5 × 5 to 10 × 10. **Direct** puzzles yield to single remaining choices. **Layered** puzzles also need deductions across rows, columns or colours. **Lookahead** puzzles resist both techniques and reward following the consequences of a possible placement. The 216 original base boards have one solution each, with 12 boards for every size and difficulty combination. Each pool shuffles before repeating and can rotate or reflect its boards.
+Sizes run from 5 × 5 to 12 × 12. Direct boards start with singles. Layered boards require one round of shared exclusions. Linked clues require at least two successive rounds. Reserved sets require a pair or triple after those deductions stall. Lookahead boards still have unresolved choices after all four techniques. Each new board is drawn from its verified tier.
+
+**Free dogs** controls how many colours consist of exactly one tile. The default is **At most 2**. Pick **Exactly 0** for a board without a giveaway, **Exactly 1** for one starting clue, or another available count. On an empty Direct board the first single must come from a one-tile colour, so zero is available on the higher deduction tiers. Some symmetry and size combinations also restrict the available counts.
+
+Choose **Classic**, **Half-turn** or **Diagonal** for the region shapes. Half-turn layouts match after a 180° turn. Diagonal layouts match across a diagonal. There are 1,950 selectable numbered boards, including 474 half-turn and 533 diagonal layouts. **Generate a fresh layout** reshapes a board on the phone, preserves the selected symmetry and one-tile count, and checks its deductions and unique solution. Generated games have their own saved layout, retry and statistics.
+
+The twelve swatches differ in hue and lightness. Adjacent regions favour more widely separated colours, and contrasting region letters start on. Use **Letters** to toggle them. On a 10 × 10 or larger board, **Enlarge board** gives you bigger tap targets and lets you pan sideways. **Fit board** restores the overview.
 
 ## Timed levels and stats
 
-For a custom game, pick a numbered board or shuffle. Each grid size and deduction tier has 12 boards. Choosing a board opens its standard orientation. Shuffle can rotate it. After a win, **Next board** keeps your clock and settings.
+Choose a numbered board, shuffle, or generate within your settings. Choosing a numbered board opens its standard orientation. Shuffle exhausts the matching pool before repeating. After a win, **Next board** follows the same filters and clock.
 
 Choose **Untimed** or **Countdown**. Relaxed, Brisk and Sprint adjust to the size and logic of the puzzle. Custom accepts 1 to 120 minutes. For example, a 5 × 5 Direct board offers 8, 4 or 2 minutes. At zero the attempt ends and you can retry the same board with the same limit. The clock counts only active play. It pauses on the setup, Stats and help screens, when the app loses focus, when the phone locks, and between sessions.
 
@@ -94,9 +102,9 @@ The result is `build/DogDoku.apk`. To update the published testing build in plac
 | Lesson checkpoints and per-tile explanations | `tools/make_lessons.js`, `app/src/main/assets/coach.js` and `practice.js` |
 | Fixed progression boards, difficulty boundaries and live reasoning hints | `app/src/main/assets/course.js`, `path.js` and `tests/course.test.js` |
 | Countdown pacing, active-time totals and stats views | `app/src/main/assets/progress.js`, `stats.js` and `SurveyActivity.java` |
-| Board generation and deduction grades | `tools/generate_boards.py` |
+| Board generation and deduction grades | `tools/generate_layouts.js`, `tools/pack_layouts.js` and `app/src/main/assets/layouts.js` |
 
-The map verifier uses a separate row-by-row solver. The gameplay tests solve all eight orientations of every base board and check single taps, double taps and undo history. GitHub Actions also installs the previous signed APK on an Android 11 emulator, upgrades it, and exercises the new controls offline.
+To rebuild the catalogue, run `node tools/generate_layouts.js SIZE OUTPUT/SIZE.json 60000` for each size from 5 to 12, then run `node tools/pack_layouts.js OUTPUT` and `node tools/make_packs.js`. The map verifier uses an independent colour-by-colour solver. The gameplay tests solve all eight orientations of every base board and check single taps, double taps and undo history. GitHub Actions also installs the previous signed APK on an Android 11 emulator, upgrades it, and exercises the new controls offline.
 
 ## Rules research and artwork
 

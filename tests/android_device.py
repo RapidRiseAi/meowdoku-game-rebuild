@@ -40,6 +40,9 @@ def visible(label):
         try:
             seen = list(ui())
             for name, centre in seen:
+                if label.casefold()==name.casefold():
+                    return centre
+            for name, centre in seen:
                 if label.casefold() in name.casefold():
                     return centre
         except (ValueError, subprocess.SubprocessError):
@@ -137,7 +140,7 @@ if __name__ == "__main__":
     visible("A1 ruled out")
     adb("shell", "am", "force-stop", PACKAGE)
     # Also exercise the save written by the immediately preceding Dog Doku build.
-    previous = Path(sys.argv[1]).with_name("DogDoku-1.3.0.apk")
+    previous = Path(sys.argv[1]).with_name("DogDoku-1.4.0.apk")
     assert b"Success" in adb("install", "-r", str(previous))
     launch()
     tap("Continue puzzle")
@@ -186,6 +189,9 @@ if __name__ == "__main__":
     visible("1 / 13 completed")
     bring_into_view("Guided puzzle path", "up")
     tap("Guided puzzle path")
+    tap("Skill packs")
+    visible("0 of 36 complete")
+    tap("Learning path")
     tap("The last pup")
     bring_into_view("Hint", "down")
     tap("Hint")
@@ -240,6 +246,13 @@ if __name__ == "__main__":
     tap("All clocks")
     tap("All countdowns")
     visible("50%")
-    visible("1 played · 0 won · 1 mistake")
     visible("1 in progress")
-    print("Passed signed upgrade, gestures, practice, active-only countdown across Home and screen lock, and per-level mistake statistics.")
+    bring_into_view("1 played · 0 won · 1 mistake", "down")
+    adb("shell", "input", "keyevent", "BACK")
+    tap("New puzzle")
+    tap("Medium+")
+    tap("Play puzzle")
+    tap("Start new puzzle")
+    visible("Medium+ puzzle")
+    visible("0/8")
+    print("Passed signed upgrade, gestures, skill packs, Medium+, active-only countdown across Home and screen lock, and filtered mistake statistics.")

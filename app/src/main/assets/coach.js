@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   const E=globalThis.DogDoku;
-  const letters="ABCDEFGHIJ";
+  const letters="ABCDEFGHIJKL";
   const coord=(i,n)=>letters[i%n]+(Math.floor(i/n)+1);
   function makeModel(map){
     const n=map.size,groups=Array.from({length:n*3},()=>[]);

@@ -124,15 +124,18 @@
       given:[]
     }
   ];
-  stages.forEach((stage,i)=>{stage.number=i+1;stage.size=stage.answer.length;});
+  const extras=globalThis.DOG_DOKU_PACKS || (typeof require==="function"?require("./packs.js") && globalThis.DOG_DOKU_PACKS:[]);
+  const all=stages.concat(extras);
+  all.forEach((stage,i)=>{stage.number=i+1;stage.size=stage.answer.length;stage.pack=i>=stages.length;});
+  const collection=stage=>stage && stage.pack?extras:stages;
   function map(stage){
     return {size:stage.size,cells:Array.from(stage.terrain,c=>c.charCodeAt(0)-65),
-      solution:Array.from(stage.answer,(col,row)=>row*stage.size+Number(col))};
+      solution:Array.from(stage.answer,(col,row)=>row*stage.size+parseInt(col,36))};
   }
   function config(stage){
     return globalThis.DogDoku.settings({size:stage.size,logic:stage.rank===0?"direct":stage.rank<=2?"layered":"deep",lives:0,hints:-1,auto:false});
   }
-  const get=id=>stages.find(stage=>stage.id===id);
+  const get=id=>all.find(stage=>stage.id===id);
   const label=stage=>"Level "+String(stage.number).padStart(2,"0");
-  globalThis.DogDokuCourse={stages,map,config,get,label};
+  globalThis.DogDokuCourse={stages,extras,all,collection,map,config,get,label};
 })();

@@ -1,20 +1,24 @@
 /* Pure puzzle rules shared by the Android screen and the test runner. */
 (() => {
   "use strict";
+  const L=globalThis.DogDokuLayouts || (typeof require==="function" && require("./layouts.js"));
+  const maxSize=12;
   const presets = {
     Easy:   { size: 5, logic: "direct",  lives: 5, hints: 3, auto: true },
     Medium: { size: 7, logic: "layered", lives: 3, hints: 1, auto: true },
+    "Medium+": { size: 8, logic: "chains", lives: 3, hints: 2, auto: true },
+    Tricky: { size: 8, logic: "sets", lives: 3, hints: 2, auto: true },
     Expert:  { size: 9, logic: "deep",    lives: 1, hints: 0, auto: false }
   };
-  const logicNames = { direct: "Direct", layered: "Layered", deep: "Lookahead" };
+  const logicNames = { direct: "Direct", layered: "Layered", chains: "Linked clues", sets: "Reserved sets", deep: "Lookahead" };
   const allowed = (value, list, fallback) => list.includes(value) ? value : fallback;
 
   function settings(value = {}) {
     return {
-      size: allowed(value.size, [5, 6, 7, 8, 9, 10], 5),
+      size: Number.isInteger(value.size) && value.size>=5 && value.size<=maxSize ? value.size : 5,
       logic: allowed(value.logic, Object.keys(logicNames), "direct"),
       lives: allowed(value.lives, [1, 3, 5, 0], 5),
-      hints: allowed(value.hints, [0, 1, 3, -1], 3),
+      hints: allowed(value.hints, [0, 1, 2, 3, -1], 3),
       auto: typeof value.auto === "boolean" ? value.auto : true
     };
   }
@@ -28,24 +32,73 @@
     }
     return items;
   }
-  function drawMap(bank, config, bags, random = Math.random) {
-    const key = config.size + "-" + config.logic;
-    const entries = bank[config.size][config.logic];
-    const bag = bags[key] || { left: [], last: -1 };
-    if (!Array.isArray(bag.left) || !bag.left.every(i => Number.isInteger(i) && i >= 0 && i < entries.length)) bag.left = [];
-    if (!bag.left.length) {
-      bag.left = shuffle(entries.map((_, i) => i), random);
-      const end = bag.left.length - 1;
-      if (end > 0 && bag.left[end] === bag.last) [bag.left[0], bag.left[end]] = [bag.left[end], bag.left[0]];
+  const shapes={any:"Any layout",classic:"Classic",turn:"Half-turn",diagonal:"Diagonal"};
+  function layout(value={}){
+    return {shape:allowed(value.shape,Object.keys(shapes),"any"),free:Number.isInteger(value.free) && value.free>=-2 && value.free<=maxSize?value.free:-2};
+  }
+  function matching(bank,c,prefs){
+    const {shape,free}=layout(prefs);
+    const result=[];
+    bank[c.size][c.logic].forEach((entry,index)=>{
+      if(entry[4]!==c.logic || (shape!=="any" && entry[2]!==shape))return;
+      if((free===-2 && entry[3]>2) || (free>=0 && entry[3]!==free))return;
+      result.push(index);
+    });
+    return result;
+  }
+  function drawMap(bank,config,bags,random=Math.random,prefs={free:-1}){
+    const choices=matching(bank,config,prefs);
+    if(!choices.length)return null;
+    const {shape,free}=layout(prefs),key=[config.size,config.logic,shape,free].join("/");
+    const bag=bags[key] || {left:[],last:-1};
+    if(!Array.isArray(bag.left) || !bag.left.every(i=>choices.includes(i)))bag.left=[];
+    if(!bag.left.length){
+      bag.left=shuffle(choices,random);const last=bag.left.length-1;
+      if(last>0 && bag.left[last]===bag.last)[bag.left[0],bag.left[last]]=[bag.left[last],bag.left[0]];
     }
-    bag.last = bag.left.pop();
-    bags[key] = bag;
-    const orientation = Math.floor(random() * 8);
-    return { index: bag.last, orientation };
+    bag.last=bag.left.pop();bags[key]=bag;
+    return {index:bag.last,orientation:Math.floor(random()*8)};
+  }
+  const stockKeys=new Map();
+  function knownLayouts(bank,n){
+    if(!stockKeys.has(n)){
+      const keys=new Set();for(const entries of Object.values(bank[n]))for(const [terrain] of entries)keys.add(L.canonical(terrain,n));
+      stockKeys.set(n,keys);
+    }
+    return stockKeys.get(n);
+  }
+  async function generateMap(bank,c,prefs,recents,random=Math.random){
+    const indices=matching(bank,c,prefs);if(!indices.length)return null;
+    const entries=bank[c.size][c.logic],old=Array.isArray(recents)?recents:[];
+    const stock=knownLayouts(bank,c.size);
+    function accept(terrain,index){
+      const key=L.canonical(terrain,c.size);
+      if(stock.has(key) || old.includes(key))return null;
+      old.push(key);if(old.length>30)old.shift();
+      return {index,orientation:Math.floor(random()*8),variant:terrain};
+    }
+    // Yield between bounded batches so taps and screen changes can still be handled.
+    for(let batch=0;batch<18;batch++){
+      await new Promise(done=>setTimeout(done,0));
+      for(let attempt=0;attempt<16;attempt++){
+        const index=indices[Math.floor(random()*indices.length)],entry=entries[index];
+        const terrain=L.mutate(entry[0],entry[1],c.size,entry[2],random,5+Math.floor(random()*22));
+        if(terrain===entry[0] || L.singletons(terrain)!==entry[3] || L.shapeOf(terrain,c.size)!==entry[2])continue;
+        const info=L.inspect(terrain,c.size);
+        if(info && info.tier===c.logic){const ref=accept(terrain,index);if(ref)return ref;}
+      }
+    }
+    // These reserve mutations were also checked at build time, including their uniqueness.
+    for(const index of shuffle(indices.slice(),random)){
+      const entry=entries[index];
+      if(entry[5]){const ref=accept(entry[5],index);if(ref)return ref;}
+    }
+    return null;
   }
   function mapFrom(bank, cfg, ref) {
     const n = cfg.size;
-    const [regions, solution] = bank[n][cfg.logic][ref.index];
+    const [source, solution] = bank[n][cfg.logic][ref.index];
+    const regions=ref.variant || source;
     const names = new Map(), cells = Array(n * n), found = [];
     for (let cell = 0; cell < n * n; cell++) {
       let row = Math.floor(cell / n), col = cell % n;
@@ -54,7 +107,7 @@
       const id = regions[row * n + col];
       if (!names.has(id)) names.set(id, names.size);
       cells[cell] = names.get(id);
-      if (+solution[row] === col) found.push(cell);
+      if (L.column(solution,row) === col) found.push(cell);
     }
     return { size: n, cells, solution: found };
   }
@@ -160,7 +213,7 @@
     return round.hint;
   }
 
-  const api = { presets, logicNames, settings, presetName, drawMap, mapFrom, createRound, conflict, autoExcluded, toggleMark, undoMark, placeDog, taps, hint };
+  const api = { maxSize,presets,logicNames,shapes,layout,matching,generateMap,settings, presetName, drawMap, mapFrom, createRound, conflict, autoExcluded, toggleMark, undoMark, placeDog, taps, hint };
   globalThis.DogDoku = api;
   if (typeof module !== "undefined") module.exports = api;
 })();

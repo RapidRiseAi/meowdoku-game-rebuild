@@ -14,7 +14,7 @@
   }
   function clockFor(config, prefs) {
     if (!prefs.enabled) return {pace:"untimed", limitMs:0};
-    const base = config.size - 1 + {direct:0, layered:2, deep:4}[config.logic];
+    const base = config.size - 1 + {direct:0,layered:2,chains:3,sets:4,deep:5}[config.logic];
     const minutes = {relaxed:base*2, brisk:base, sprint:Math.ceil(base/2), custom:prefs.minutes};
     return {pace:prefs.pace, limitMs:minutes[prefs.pace]*minute};
   }
@@ -42,6 +42,11 @@
     return (hours ? hours+"h " : "") + (hours || mins ? mins+"m " : "") + (secs%60)+"s";
   }
   const boardName = index => "Board "+String(index+1).padStart(2,"0");
+  function boardTitle(ref){
+    if(!ref.variant)return boardName(ref.index);
+    let number=0;for(const c of ref.variant)number=(Math.imul(number,31)+c.charCodeAt(0))>>>0;
+    return "Fresh "+number.toString(36).toUpperCase();
+  }
   function newTotals() {
     return {played:0,won:0,lost:0,expired:0,replaced:0,open:0,correct:0,mistakes:0,hints:0,clean:0,ms:0,bestMs:null};
   }
@@ -73,12 +78,12 @@
       totals.clean = outcome === "won" && !totals.mistakes ? 1 : 0;
     }
     if (outcome === "won" && !round.partialTime) totals.bestMs = round.ms;
-    return {scope,difficulty,size,logic,index:round.ref.index,pace,lesson,courseId:stage?stage.id:"",totals};
+    return {scope,difficulty,size,logic,index:round.ref.index,variant:round.ref.variant || "",pace,lesson,courseId:stage?stage.id:"",totals};
   }
   function archive(history, scope, round) {
     const entry = snapshot(scope,round,true);
     if (!entry) return;
-    const key = [scope,entry.difficulty,entry.size,entry.logic,entry.index,entry.pace,entry.lesson,entry.courseId].join("/");
+    const key = [scope,entry.difficulty,entry.size,entry.logic,entry.index,entry.pace,entry.lesson,entry.courseId].join("/")+(entry.variant?"/"+entry.variant:"");
     if (history[key]) addTotals(history[key].totals,entry.totals);
     else history[key] = entry;
   }
@@ -95,10 +100,10 @@
       const lesson = scope === "lesson" && lessons.find(item => item.id === entry.lesson);
       const stage = scope === "levels" && globalThis.DogDokuCourse.get(entry.courseId);
       const group = stage ? stage.chapter : lesson ? lesson.group : scope === "play" ? entry.difficulty : E.logicNames[entry.logic];
-      const key = stage ? stage.id : lesson ? lesson.id : [entry.size,entry.logic,entry.index].join("/");
+      const key = stage ? stage.id : lesson ? lesson.id : [entry.size,entry.logic,entry.index,entry.variant || ""].join("/");
       if (!groups.has(group)) groups.set(group,{label:group,totals:newTotals()});
       if (!levels.has(key)) levels.set(key,{
-        label:stage ? globalThis.DogDokuCourse.label(stage) : lesson ? lesson.title : boardName(entry.index),
+        label:stage ? globalThis.DogDokuCourse.label(stage) : lesson ? lesson.title : boardTitle(entry),
         context:stage ? stage.title : lesson ? lesson.group : entry.size+" × "+entry.size+" · "+E.logicNames[entry.logic],
         order:stage ? stage.number : lesson ? lessons.indexOf(lesson) : entry.size*1000+Object.keys(E.logicNames).indexOf(entry.logic)*100+entry.index,
         totals:newTotals()
@@ -107,8 +112,8 @@
       addTotals(groups.get(group).totals,entry.totals);
       addTotals(levels.get(key).totals,entry.totals);
     }
-    const groupOrder=scope === "play" ? ["Easy","Medium","Expert","Custom"] :
-      scope === "free" ? Object.values(E.logicNames) : scope === "levels" ? globalThis.DogDokuCourse.stages.map(s=>s.chapter) : ["Basics","Combine clues","Deeper moves"];
+    const groupOrder=scope === "play" ? Object.keys(E.presets).concat("Custom") :
+      scope === "free" ? Object.values(E.logicNames) : scope === "levels" ? globalThis.DogDokuCourse.all.map(s=>s.chapter) : ["Basics","Combine clues","Deeper moves"];
     return {summary,groups:Array.from(groups.values()).sort((a,b)=>groupOrder.indexOf(a.label)-groupOrder.indexOf(b.label)),
       levels:Array.from(levels.values()).sort((a,b)=>a.order-b.order)};
   }
@@ -116,7 +121,7 @@
     const attempts=totals.correct+totals.mistakes;
     return attempts ? Math.round(totals.correct/attempts*100)+"%" : "No guesses";
   }
-  const api = {paces,clockSettings,clockFor,restoreClock,advance,clockFace,duration,boardName,archive,report,accuracy};
+  const api = {paces,clockSettings,clockFor,restoreClock,advance,clockFace,duration,boardName,boardTitle,archive,report,accuracy};
   globalThis.DogDokuProgress = api;
   if (typeof module !== "undefined") module.exports = api;
 })();

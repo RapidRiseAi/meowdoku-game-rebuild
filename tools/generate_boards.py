@@ -7,7 +7,7 @@ from pathlib import Path
 import random
 
 ROOT = Path(__file__).resolve().parents[1]
-OUTPUT = ROOT / "app/src/main/assets/boards.js"
+OUTPUT = ROOT / "build/legacy-boards.js"
 TIERS = ("direct", "layered", "deep")
 SIZES = range(5, 11)
 
@@ -179,4 +179,5 @@ if __name__ == "__main__":
     if any(len(bank[n][tier]) != args.count for n in bank for tier in TIERS):
         raise SystemExit("Generation limit reached before filling every requested pool")
     header = 'if (typeof globalThis === "undefined") window.globalThis = window;\n'
+    args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(header + "globalThis.DOG_DOKU_BOARDS = " + json.dumps(bank, separators=(',', ':')) + ";\n")
